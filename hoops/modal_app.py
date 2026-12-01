@@ -20,7 +20,7 @@ from hoops.bard import load_split
 
 REPO = Path(__file__).resolve().parent.parent
 RECIPE = "examples/sft/qwen3_5/qwen3.5-bard-lora.yaml"
-HALO_IMAGE = "public.ecr.aws/whitecircle/halo:hopper-1.3.0"
+HALO_IMAGE = "public.ecr.aws/whitecircle/halo:blackwell-1.3.0"
 VLLM_IMAGE = "public.ecr.aws/whitecircle/halo:vllm-0.32.0-1.3.0"
 TEACHER_IMAGE = "nvcr.io/nvidia/nemo-automodel:26.06.00"
 ROOT = Path("/mnt/halo")
@@ -101,7 +101,8 @@ def build(games: str, limit: int = 0) -> None:
     merge_rows.remote()
 
 
-@app.function(image=halo_image, gpu="H100", volumes={ROOT: volume}, secrets=[hf_secret], timeout=6 * 3600)
+# B200: fla 0.6 refuses Qwen3.5's gated delta-rule backward on Hopper under the images' Triton 3.6.
+@app.function(image=halo_image, gpu="B200", volumes={ROOT: volume}, secrets=[hf_secret], timeout=6 * 3600)
 def train(model: str, run: str, max_steps: int = -1) -> None:
     volume.reload()
     command = [
