@@ -1,0 +1,69 @@
+"""BARD clips: the pinned dataset revision, its per-clip action labels and the frozen game split."""
+
+import ast
+import csv
+import json
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Literal
+
+BARD_REPO = "GabrieleGiudici/BARD"
+BARD_REVISION = "d98a075d42c46518cf5b3c7255cb4c6d207adeef"
+LABELS_FILE = "dataset_paths.csv"
+SPLIT_PATH = Path(__file__).with_name("split.json")
+
+Split = Literal["train", "eval"]
+
+
+@dataclass(frozen=True)
+class Action:
+    player: str
+    action: str
+    result: bool | None
+    assisted: bool | None
+    other_player: str | None
+    color: str
+
+
+@dataclass(frozen=True)
+class Clip:
+    path: str
+    actions: tuple[Action, ...]
+
+    @property
+    def game(self) -> str:
+        return self.path.split("/")[0]
+
+    @property
+    def clip_id(self) -> str:
+        return self.path.removesuffix(".mp4")
+
+
+@dataclass(frozen=True)
+class GameSplit:
+    eval_games: frozenset[str]
+    train_games: frozenset[str]
+
+    def split_of(self, clip: Clip) -> Split:
+        if clip.game in self.eval_games:
+            return "eval"
+        if clip.game in self.train_games:
+            return "train"
+        raise KeyError(f"{clip.game} is in neither split of {SPLIT_PATH.name}")
+
+
+def parse_actions(cell: str) -> tuple[Action, ...]:
+    """BARD stores each clip's actions as a Python-literal list of dicts, in the order they happen."""
+    return tuple(Action(**entry) for entry in ast.literal_eval(cell))
+
+
+def load_clips(labels_csv: Path) -> list[Clip]:
+    with labels_csv.open(newline="") as handle:
+        return [Clip(row["urls"], parse_actions(row["actions"])) for row in csv.DictReader(handle, delimiter=";")]
+
+
+def load_split(path: Path = SPLIT_PATH) -> GameSplit:
+    data = json.loads(path.read_text())
+    if data["bard_revision"] != BARD_REVISION:
+        raise ValueError(f"{path} was frozen at BARD {data['bard_revision']}, not the pinned {BARD_REVISION}")
+    return GameSplit(frozenset(data["eval_games"]), frozenset(data["train_games"]))

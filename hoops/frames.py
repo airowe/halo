@@ -1,0 +1,91 @@
+"""Which frames a row shows and at what size, and their extraction from a clip with ffmpeg.
+
+Frames are saved already at their final size, so training and eval feed the model identical pixels whatever
+each processor's own resize settings are; ``MAX_PIXELS`` is only passed on as a cap they never hit.
+"""
+
+import math
+import subprocess
+from pathlib import Path
+
+FRAMES_PER_ROW = 8
+# Qwen3.5 merges 2x2 patches of 16 px into one vision token, so a frame costs (w/32)*(h/32) tokens.
+PATCH_PIXELS = 32
+# 672x384 on BARD's 720p: 252 tokens a frame, about 2k for an 8-frame row.
+MAX_PIXELS = 672 * 384
+JPEG_QUALITY = 2
+
+
+def sample_indices(n_frames: int, k: int = FRAMES_PER_ROW) -> tuple[int, ...]:
+    """The centre frame of each of ``k`` equal segments: BARD labels a whole clip, with no time for its actions."""
+    if n_frames < k:
+        raise ValueError(f"a clip of {n_frames} frames cannot give {k} distinct frames")
+    return tuple(int((i + 0.5) * n_frames / k) for i in range(k))
+
+
+def fit_size(width: int, height: int, max_pixels: int = MAX_PIXELS) -> tuple[int, int]:
+    """The largest patch-grid size near the source aspect within ``max_pixels``, never above the source."""
+    scale = min(1.0, math.sqrt(max_pixels / (width * height)))
+
+    def snap(side: float) -> int:
+        return max(PATCH_PIXELS, round(side / PATCH_PIXELS) * PATCH_PIXELS)
+
+    w, h = snap(width * scale), snap(height * scale)
+    while w * h > max_pixels or w > width or h > height:
+        if w >= h:
+            w -= PATCH_PIXELS
+        else:
+            h -= PATCH_PIXELS
+    return w, h
+
+
+def probe_video(video: Path) -> tuple[int, int, int]:
+    """(decoded frame count, width, height) of the first video stream."""
+    out = subprocess.run(
+        [
+            "ffprobe",
+            "-v",
+            "error",
+            "-select_streams",
+            "v:0",
+            "-count_packets",
+            "-show_entries",
+            "stream=nb_read_packets,width,height",
+            "-of",
+            "csv=p=0",
+            str(video),
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    width, height, n_frames = (int(value) for value in out.split(","))
+    return n_frames, width, height
+
+
+def extract_frames(video: Path, indices: tuple[int, ...], size: tuple[int, int], out_dir: Path) -> list[Path]:
+    """Decode exactly ``indices`` (0-based, decode order) at ``size`` into ``out_dir/<index>.jpg``."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    selector = "+".join(f"eq(n\\,{i})" for i in indices)
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-v",
+            "error",
+            "-y",
+            "-i",
+            str(video),
+            "-vf",
+            f"select='{selector}',scale={size[0]}:{size[1]}:flags=bicubic",
+            "-fps_mode",
+            "passthrough",
+            "-q:v",
+            str(JPEG_QUALITY),
+            str(out_dir / "%03d.jpg"),
+        ],
+        check=True,
+    )
+    numbered = sorted(out_dir.glob("[0-9][0-9][0-9].jpg"))
+    if len(numbered) != len(indices):
+        raise RuntimeError(f"{video}: ffmpeg wrote {len(numbered)} frames for {len(indices)} indices")
+    return [path.rename(out_dir / f"{index}.jpg") for path, index in zip(numbered, indices, strict=True)]
