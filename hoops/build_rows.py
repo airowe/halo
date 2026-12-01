@@ -13,10 +13,11 @@ import json
 import logging
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
+from typing import get_args
 
 from huggingface_hub import hf_hub_download
 
-from hoops.bard import BARD_REPO, BARD_REVISION, LABELS_FILE, Clip, load_clips, load_split
+from hoops.bard import BARD_REPO, BARD_REVISION, LABELS_FILE, Clip, Split, load_clips, load_split
 from hoops.frames import extract_frames, fit_size, probe_video, sample_indices
 from hoops.rows import halo_row, public_reference, rows_for_clip
 
@@ -43,7 +44,8 @@ def _write_jsonl(path: Path, rows: list[dict]) -> None:
 
 
 def build(root: Path, games: list[str], limit: int | None, workers: int) -> None:
-    clips = load_clips(_download(LABELS_FILE, root))
+    dropped = load_split().dropped_clips
+    clips = [clip for clip in load_clips(_download(LABELS_FILE, root)) if clip.clip_id not in dropped]
     known = {clip.game for clip in clips}
     if unknown := sorted(set(games) - known):
         raise SystemExit(f"not BARD games: {unknown}")
@@ -71,7 +73,7 @@ def build(root: Path, games: list[str], limit: int | None, workers: int) -> None
 
 def merge(root: Path) -> None:
     for kind in ("rows", "references"):
-        by_split: dict[str, list[str]] = {"train": [], "eval": []}
+        by_split: dict[str, list[str]] = {split: [] for split in get_args(Split)}
         for path in sorted((root / kind).glob("*-*-*.jsonl")):
             for line in path.read_text().splitlines():
                 by_split[json.loads(line)["split"]].append(line)

@@ -53,6 +53,7 @@ eos_token: <|im_end|>
 use_peft: true
 lora_r: 32
 lora_alpha: 64
+# q/k/v/o_proj sit in the 8 full-attention layers; in_proj_qkv/in_proj_z/out_proj are the 24 linear-attention layers'.
 lora_target_modules:
 - q_proj
 - k_proj
@@ -61,3 +62,6 @@ lora_target_modules:
 - gate_proj
 - up_proj
 - down_proj
+- in_proj_qkv
+- in_proj_z
+- out_proj

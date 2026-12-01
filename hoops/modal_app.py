@@ -95,7 +95,7 @@ def merge_rows() -> None:
 def build(games: str, limit: int = 0) -> None:
     """Space-separated games, or ``all``, ``train`` or ``eval`` for the frozen split's games."""
     split = load_split()
-    named = {"all": split.eval_games | split.train_games, "train": split.train_games, "eval": split.eval_games}
+    named = {"all": split.games, "train": split.train_games, "dev": split.dev_games, "eval": split.eval_games}
     chosen = sorted(named.get(games, games.split()))
     list(build_game.map(chosen, kwargs={"limit": limit or None}))
     merge_rows.remote()

@@ -14,15 +14,21 @@
     "uta-vs-lac-0022401226",
     "was-vs-cha-0022400860"
   ],
+  "dev_rule": "random.Random(42).sample(sorted(non-eval games), 5): model selection reads these, never the eval games",
+  "dev_games": [
+    "bos-vs-was-0022401217",
+    "dal-vs-gsw-0022401228",
+    "lac-vs-dal-0022400368",
+    "phx-vs-den-0022400402",
+    "tor-vs-nyk-0022400397"
+  ],
   "train_games": [
     "bkn-vs-det-0022400861",
-    "bos-vs-was-0022401217",
     "chi-vs-bos-0022400363",
     "chi-vs-ind-0022400868",
     "chi-vs-tor-0022401223",
     "cle-vs-bkn-0022401224",
     "cle-vs-chi-0022400886",
-    "dal-vs-gsw-0022401228",
     "den-vs-bos-0022400866",
     "den-vs-por-0022400371",
     "den-vs-sac-0022401225",
@@ -32,7 +38,6 @@
     "gsw-vs-mem-0022400366",
     "gsw-vs-phi-0022400864",
     "hou-vs-okc-0022400879",
-    "lac-vs-dal-0022400368",
     "mem-vs-atl-0022400378",
     "mem-vs-lal-0022401220",
     "mia-vs-det-0022401221",
@@ -55,16 +60,29 @@
     "phi-vs-cha-0022401222",
     "phi-vs-min-0022400887",
     "phi-vs-uta-0022400433",
-    "phx-vs-den-0022400402",
     "por-vs-cle-0022400867",
     "por-vs-phx-0022401219",
     "sac-vs-hou-0022400862",
     "sas-vs-mem-0022400863",
     "sas-vs-phi-0022400394",
     "sas-vs-sac-0022400910",
-    "tor-vs-nyk-0022400397",
     "uta-vs-tor-0022400905",
     "uta-vs-was-0022400894",
     "was-vs-mil-0022400382"
+  ],
+  "dropped_rule": "byte-identical videos (same LFS sha256 at bard_revision) whose labels conflict; both clips of each pair are dropped",
+  "dropped_clips": [
+    "bkn-vs-det-0022400861/282",
+    "bkn-vs-det-0022400861/284",
+    "det-vs-gsw-0022400919/41",
+    "det-vs-gsw-0022400919/43",
+    "min-vs-den-0022400952/97",
+    "min-vs-den-0022400952/99",
+    "min-vs-phx-0022400873/313",
+    "min-vs-phx-0022400873/315",
+    "uta-vs-lac-0022401226/175",
+    "uta-vs-lac-0022401226/177",
+    "uta-vs-tor-0022400905/229",
+    "uta-vs-tor-0022400905/235"
   ]
 }

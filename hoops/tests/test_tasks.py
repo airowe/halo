@@ -18,6 +18,7 @@ MISSED_THREE = _action("3PT Shot", False)
 MADE_TWO = _action("2PT Shot", True)
 REBOUND = _action("Rebound", player="45", color="black")
 FREE_THROW = _action("Free Throw", True)
+VIOLATION = _action("Violation")
 
 
 def test_task_names_unique():
@@ -36,6 +37,16 @@ def test_event_answer_is_sorted_letter_set(actions, answer):
     assert EVENT.label(_clip(*actions)) == answer
 
 
+@pytest.mark.parametrize("actions", [(VIOLATION,), (MADE_TWO, VIOLATION)])
+def test_event_skips_clips_with_a_violation(actions):
+    assert EVENT.label(_clip(*actions)) is None
+
+
+def test_event_menu_has_no_violation():
+    assert len(EVENT.classes) == len(set(EVENT.classes)) == 8
+    assert "violation" not in EVENT.prompt(_clip(MADE_TWO))
+
+
 @pytest.mark.parametrize(
     ("actions", "answer"),
     [
@@ -52,7 +63,7 @@ def test_result_needs_exactly_one_field_goal_and_no_free_throw(actions, answer):
 
 @pytest.mark.parametrize(
     ("actions", "answer"),
-    [((MADE_TWO,), "8 white"), ((REBOUND,), "45 black"), ((MISSED_THREE, REBOUND), None)],
+    [((MADE_TWO,), "8 white"), ((REBOUND,), "45 black"), ((MISSED_THREE, REBOUND), None), ((VIOLATION,), None)],
 )
 def test_actor_only_on_single_action_clips(actions, answer):
     assert ACTOR.label(_clip(*actions)) == answer

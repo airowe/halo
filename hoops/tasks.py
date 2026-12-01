@@ -22,8 +22,8 @@ EVENT_LETTERS = {
     "Turnover": ("F", "turnover"),
     "Steal": ("G", "steal"),
     "Block": ("H", "block"),
-    "Violation": ("I", "violation"),
 }
+# Violation (28 clips in all, 10 in the eval games) is too rare to score, so its clips ask no event or actor question.
 
 
 @dataclass(frozen=True)
@@ -62,6 +62,12 @@ def _one_letter(allowed: str) -> Callable[[str], str | None]:
     return parse
 
 
+def _event_label(clip: Clip) -> str | None:
+    if any(a.action not in EVENT_LETTERS for a in clip.actions):
+        return None
+    return ",".join(sorted({EVENT_LETTERS[a.action][0] for a in clip.actions}))
+
+
 _EVENT_MENU = ", ".join(f"{letter} {name}" for letter, name in EVENT_LETTERS.values())
 EVENT = Task(
     name="event",
@@ -69,8 +75,8 @@ EVENT = Task(
         f"{FRAMES_INTRO} Which of these actions happen in the clip? {_EVENT_MENU}. Answer with every letter that "
         "applies, in alphabetical order, separated by commas, and nothing else."
     ),
-    label=lambda clip: ",".join(sorted({EVENT_LETTERS[a.action][0] for a in clip.actions})),
-    parse=_letters("A-I"),
+    label=_event_label,
+    parse=_letters("A-H"),
     classes=tuple(letter for letter, _ in EVENT_LETTERS.values()),
     multilabel=True,
 )
@@ -107,13 +113,19 @@ def _actor_parse(text: str) -> str | None:
     return f"{match.group(1)} {match.group(2)}" if match else None
 
 
+def _actor_label(clip: Clip) -> str | None:
+    if len(clip.actions) != 1 or clip.actions[0].action not in EVENT_LETTERS:
+        return None
+    return f"{clip.actions[0].player} {clip.actions[0].color}"
+
+
 ACTOR = Task(
     name="actor",
     prompt=lambda clip: (
         f"{FRAMES_INTRO} One player makes a {EVENT_LETTERS[clip.actions[0].action][1]} in this clip. Give that "
         "player's jersey number and jersey colour as '<number> <colour>', for example '23 white', and nothing else."
     ),
-    label=lambda clip: f"{clip.actions[0].player} {clip.actions[0].color}" if len(clip.actions) == 1 else None,
+    label=_actor_label,
     parse=_actor_parse,
     classes=(),
 )
