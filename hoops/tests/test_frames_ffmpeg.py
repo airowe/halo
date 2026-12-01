@@ -59,3 +59,10 @@ def test_extract_returns_the_requested_frames(ramp_video, tmp_path):
             assert image.size == (64, 32)
             brightness = ImageStat.Stat(image.convert("L")).mean[0]
         assert brightness == pytest.approx(BRIGHTNESS_PER_FRAME * index * FULL_RANGE_GAIN, abs=3)
+
+
+def test_extract_ignores_frames_left_by_an_earlier_run(ramp_video, tmp_path):
+    (tmp_path / "520.jpg").write_bytes(b"left by a run on a 555-frame clip")
+    indices = sample_indices(N_FRAMES)
+    paths = extract_frames(ramp_video, indices, (64, 32), tmp_path)
+    assert [p.name for p in paths] == [f"{i}.jpg" for i in indices]

@@ -1,0 +1,107 @@
+"""Modal jobs for the BARD entry: build rows on CPU, train with Halo on one H100, score with vLLM on one H100.
+
+    modal run hoops/modal_app.py::build --games bkn-vs-det-0022400861 --limit 30
+    modal run hoops/modal_app.py::train --model Qwen/Qwen3.5-4B --run smoke-4b --max-steps 20
+    modal run hoops/modal_app.py::score --model Qwen/Qwen3.5-4B --adapter smoke-4b --name smoke-4b --limit 64
+
+Everything lives on the Modal Volume ``halo-hoops`` at /mnt/halo: BARD clips and frames under ``bard/``, adapters
+under ``checkpoints/``, eval reports under ``results/``. Each job prints its wall time for the GPU-hours ledger.
+"""
+
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import modal
+
+from hoops.bard import load_split
+
+REPO = Path(__file__).resolve().parent.parent
+RECIPE = "examples/sft/qwen3_5/qwen3.5-bard-lora.yaml"
+HALO_IMAGE = "public.ecr.aws/whitecircle/halo:hopper-1.3.0"
+VLLM_IMAGE = "public.ecr.aws/whitecircle/halo:vllm-0.32.0-1.3.0"
+ROOT = Path("/mnt/halo")
+CACHE_ENV = {"HF_HOME": "/mnt/halo/hf", "HF_DATASETS_CACHE": "/mnt/halo/hf/datasets", "TMPDIR": "/mnt/halo/tmp"}
+
+app = modal.App("halo-hoops")
+volume = modal.Volume.from_name("halo-hoops", create_if_missing=True, version=2)
+hf_secret = modal.Secret.from_name("hf-credentials")
+
+build_image = (
+    modal.Image.debian_slim(python_version="3.12")
+    .apt_install("ffmpeg")
+    .pip_install("huggingface_hub>=0.34", "pillow")
+    .add_local_python_source("hoops")
+)
+halo_image = (
+    modal.Image.from_registry(HALO_IMAGE)
+    .entrypoint([])
+    .env({**CACHE_ENV, "PYTHONPATH": "/workspace", "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True"})
+    .add_local_file(REPO / RECIPE, f"/opt/hoops/{RECIPE}")
+    .add_local_python_source("hoops")
+)
+vllm_image = modal.Image.from_registry(VLLM_IMAGE).entrypoint([]).env(CACHE_ENV).add_local_python_source("hoops")
+
+
+def _run(command: list[str], log: Path) -> float:
+    """Run ``command``, teeing its output to ``log`` on the volume; returns wall minutes, raises on failure."""
+    log.parent.mkdir(parents=True, exist_ok=True)
+    start = time.monotonic()
+    with log.open("w") as handle:
+        process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        for line in process.stdout:
+            sys.stdout.write(line)
+            handle.write(line)
+    minutes = (time.monotonic() - start) / 60
+    volume.commit()
+    if process.wait():
+        raise RuntimeError(f"{command[0]} exited {process.returncode} after {minutes:.1f} min; log {log}")
+    sys.stdout.write(f"WALL_MINUTES {minutes:.2f}\n")
+    return minutes
+
+
+@app.function(image=build_image, volumes={ROOT: volume}, secrets=[hf_secret], cpu=8, timeout=3 * 3600)
+def build_game(game: str, limit: int | None) -> None:
+    command = ["python", "-m", "hoops.build_rows", "build", "--root", f"{ROOT}/bard", "--games", game]
+    _run([*command, *(["--limit", str(limit)] if limit else [])], ROOT / "logs" / "build" / f"{game}.log")
+
+
+@app.function(image=build_image, volumes={ROOT: volume}, timeout=600)
+def merge_rows() -> None:
+    volume.reload()
+    _run(["python", "-m", "hoops.build_rows", "merge", "--root", f"{ROOT}/bard"], ROOT / "logs" / "merge.log")
+
+
+@app.local_entrypoint()
+def build(games: str, limit: int = 0) -> None:
+    """Space-separated games, or ``all``, ``train`` or ``eval`` for the frozen split's games."""
+    split = load_split()
+    named = {"all": split.eval_games | split.train_games, "train": split.train_games, "eval": split.eval_games}
+    chosen = sorted(named.get(games, games.split()))
+    list(build_game.map(chosen, kwargs={"limit": limit or None}))
+    merge_rows.remote()
+
+
+@app.function(image=halo_image, gpu="H100", volumes={ROOT: volume}, secrets=[hf_secret], timeout=6 * 3600)
+def train(model: str, run: str, max_steps: int = -1) -> None:
+    volume.reload()
+    command = [
+        "halo", "launch", "sft", f"/opt/hoops/{RECIPE}", "-n", "1",
+        f"--model_name_or_path={model}", f"--output_dir={ROOT}/checkpoints/{run}", f"--max_steps={max_steps}",
+    ]  # fmt: skip
+    _run(command, ROOT / "logs" / "train" / f"{run}.log")
+
+
+@app.function(image=vllm_image, gpu="H100", volumes={ROOT: volume}, secrets=[hf_secret], timeout=3 * 3600)
+def score(model: str, name: str, adapter: str = "", rows: str = "bard/rows/eval.jsonl", limit: int = 0) -> None:
+    volume.reload()
+    command = [
+        "python", "-m", "hoops.eval", "--model", model, "--rows", f"{ROOT}/{rows}",
+        "--out", f"{ROOT}/results/{name}.json",
+    ]  # fmt: skip
+    if adapter:
+        command += ["--adapter", f"{ROOT}/checkpoints/{adapter}"]
+    if limit:
+        command += ["--limit", str(limit)]
+    _run(command, ROOT / "logs" / "score" / f"{name}.log")

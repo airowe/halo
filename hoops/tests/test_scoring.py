@@ -1,6 +1,6 @@
 import pytest
 
-from hoops.scoring import score
+from hoops.scoring import evaluate, score
 from hoops.tasks import EVENT, RESULT
 
 
@@ -35,3 +35,19 @@ def test_classes_absent_from_gold_are_not_scored():
 def test_empty_pairs_refused():
     with pytest.raises(ValueError, match="no rows"):
         score(RESULT, [])
+
+
+def test_evaluate_groups_rows_by_task_and_parses_outputs():
+    rows = [
+        {"task": "result", "answer": "M"},
+        {"task": "result", "answer": "X"},
+        {"task": "event", "answer": "A,D"},
+    ]
+    report = evaluate(rows, ["M", "I think M", "D, A"])
+    assert report["result"]["exact"] == pytest.approx(0.5)
+    assert report["event"]["exact"] == pytest.approx(1.0)
+
+
+def test_evaluate_refuses_mismatched_lengths():
+    with pytest.raises(ValueError, match="outputs"):
+        evaluate([{"task": "result", "answer": "M"}], [])

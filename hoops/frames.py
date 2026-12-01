@@ -81,11 +81,11 @@ def extract_frames(video: Path, indices: tuple[int, ...], size: tuple[int, int],
             "passthrough",
             "-q:v",
             str(JPEG_QUALITY),
-            str(out_dir / "%03d.jpg"),
+            str(out_dir / "_%03d.jpg"),
         ],
         check=True,
     )
-    numbered = sorted(out_dir.glob("[0-9][0-9][0-9].jpg"))
+    numbered = sorted(out_dir.glob("_[0-9][0-9][0-9].jpg"))
     if len(numbered) != len(indices):
         raise RuntimeError(f"{video}: ffmpeg wrote {len(numbered)} frames for {len(indices)} indices")
     return [path.rename(out_dir / f"{index}.jpg") for path, index in zip(numbered, indices, strict=True)]

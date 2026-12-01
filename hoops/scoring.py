@@ -1,8 +1,9 @@
 """A task's score over (gold, prediction) pairs: exact match, per-class and balanced accuracy, unparsed rate."""
 
+from collections import defaultdict
 from statistics import mean
 
-from hoops.tasks import Task
+from hoops.tasks import TASKS_BY_NAME, Task
 
 
 def _members(answer: str | None) -> set[str]:
@@ -34,3 +35,13 @@ def score(task: Task, pairs: list[tuple[str, str | None]]) -> dict:
         present = [c for c in task.classes if any(gold == c for gold, _ in pairs)]
         per_class = {c: mean(pred == c for gold, pred in pairs if gold == c) for c in present}
     return {**report, "per_class": per_class, "balanced": mean(per_class.values())}
+
+
+def evaluate(rows: list[dict], outputs: list[str]) -> dict[str, dict]:
+    """Per task, the score of each row's output against its ``answer``, parsed by the row's own task."""
+    if len(rows) != len(outputs):
+        raise ValueError(f"{len(rows)} rows but {len(outputs)} outputs")
+    pairs: dict[str, list[tuple[str, str | None]]] = defaultdict(list)
+    for row, output in zip(rows, outputs, strict=True):
+        pairs[row["task"]].append((row["answer"], TASKS_BY_NAME[row["task"]].parse(output)))
+    return {name: score(TASKS_BY_NAME[name], task_pairs) for name, task_pairs in sorted(pairs.items())}
