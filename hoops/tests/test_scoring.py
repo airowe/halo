@@ -51,3 +51,20 @@ def test_evaluate_groups_rows_by_task_and_parses_outputs():
 def test_evaluate_refuses_mismatched_lengths():
     with pytest.raises(ValueError, match="outputs"):
         evaluate([{"task": "result", "answer": "M"}], [])
+
+
+def test_evaluate_reports_each_stratum_and_their_mean():
+    rows = [
+        {"task": "result", "answer": "M", "stratum": "made"},
+        {"task": "result", "answer": "X", "stratum": "missed_rebound"},
+        {"task": "result", "answer": "X", "stratum": "missed_no_rebound"},
+        {"task": "result", "answer": "X", "stratum": "missed_no_rebound"},
+    ]
+    report = evaluate(rows, ["M", "X", "M", "X"])["result"]
+    assert report["per_stratum"] == {"made": 1.0, "missed_no_rebound": 0.5, "missed_rebound": 1.0}
+    assert report["stratified"] == pytest.approx(2.5 / 3)
+
+
+def test_evaluate_omits_strata_for_rows_without_one():
+    report = evaluate([{"task": "result", "answer": "M"}], ["M"])["result"]
+    assert "per_stratum" not in report

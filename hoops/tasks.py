@@ -34,6 +34,7 @@ class Task:
     parse: Callable[[str], str | None]
     classes: tuple[str, ...]
     multilabel: bool = False
+    stratum: Callable[[Clip], str | None] = lambda clip: None
 
 
 def chat_messages(prompt: str, answer: str | None, n_images: int) -> list[dict[str, Any]]:
@@ -94,6 +95,15 @@ def _result_label(clip: Clip) -> str | None:
     return "M" if next(a for a in clip.actions if a.action in FIELD_GOALS).result else "X"
 
 
+def _result_stratum(clip: Clip) -> str | None:
+    """A listed rebound gives a miss away (that rule alone scores 90.8% on train), so misses without one score apart."""
+    if (label := _result_label(clip)) is None:
+        return None
+    if label == "M":
+        return "made"
+    return "missed_rebound" if any(a.action == "Rebound" for a in clip.actions) else "missed_no_rebound"
+
+
 RESULT = Task(
     name="result",
     prompt=lambda clip: (
@@ -103,6 +113,7 @@ RESULT = Task(
     label=_result_label,
     parse=_one_letter("MX"),
     classes=("M", "X"),
+    stratum=_result_stratum,
 )
 
 _ACTOR_ANSWER = re.compile(r"#?(\d{1,2})\s+([a-z]+)")

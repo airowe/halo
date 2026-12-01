@@ -24,6 +24,7 @@ def rows_for_clip(
                 "split": split,
                 "task": task.name,
                 "answer": answer,
+                "stratum": task.stratum(clip),
                 "frame_indices": list(frame_indices),
                 "bard_revision": BARD_REVISION,
                 "messages": chat_messages(task.prompt(clip), answer, n_images=len(frames)),

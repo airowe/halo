@@ -54,3 +54,9 @@ def test_halo_row_carries_messages_as_json_text():
     assert isinstance(halo["messages"], str)
     assert json.loads(halo["messages"]) == row["messages"]
     assert halo["images"] == row["images"]
+
+
+def test_result_row_carries_its_stratum():
+    clip = Clip("bkn-vs-det-0022400861/1.mp4", (Action("8", "3PT Shot", False, None, None, "white"),))
+    rows = rows_for_clip(clip, "train", (1, 2), [Path("a.jpg"), Path("b.jpg")])
+    assert {row["task"]: row["stratum"] for row in rows}["result"] == "missed_no_rebound"

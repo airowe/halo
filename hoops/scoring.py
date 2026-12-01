@@ -42,6 +42,14 @@ def evaluate(rows: list[dict], outputs: list[str]) -> dict[str, dict]:
     if len(rows) != len(outputs):
         raise ValueError(f"{len(rows)} rows but {len(outputs)} outputs")
     pairs: dict[str, list[tuple[str, str | None]]] = defaultdict(list)
+    hits_by_stratum: dict[str, dict[str, list[bool]]] = defaultdict(lambda: defaultdict(list))
     for row, output in zip(rows, outputs, strict=True):
-        pairs[row["task"]].append((row["answer"], TASKS_BY_NAME[row["task"]].parse(output)))
-    return {name: score(TASKS_BY_NAME[name], task_pairs) for name, task_pairs in sorted(pairs.items())}
+        pred = TASKS_BY_NAME[row["task"]].parse(output)
+        pairs[row["task"]].append((row["answer"], pred))
+        if stratum := row.get("stratum"):
+            hits_by_stratum[row["task"]][stratum].append(pred == row["answer"])
+    reports = {name: score(TASKS_BY_NAME[name], task_pairs) for name, task_pairs in sorted(pairs.items())}
+    for name, strata in hits_by_stratum.items():
+        per_stratum = {stratum: mean(hits) for stratum, hits in sorted(strata.items())}
+        reports[name] |= {"per_stratum": per_stratum, "stratified": mean(per_stratum.values())}
+    return reports

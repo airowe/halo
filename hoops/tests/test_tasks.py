@@ -133,3 +133,20 @@ def test_single_field_goal(actions, is_shot):
 )
 def test_teacher_answers_parse_to_their_letters(question, text, parsed):
     assert question.parse(text) == parsed
+
+
+@pytest.mark.parametrize(
+    ("actions", "stratum"),
+    [
+        ((MADE_TWO,), "made"),
+        ((MISSED_THREE, REBOUND), "missed_rebound"),
+        ((MISSED_THREE,), "missed_no_rebound"),
+        ((MADE_TWO, FREE_THROW), None),
+    ],
+)
+def test_result_stratum_separates_misses_a_rebound_gives_away(actions, stratum):
+    assert RESULT.stratum(_clip(*actions)) == stratum
+
+
+def test_tasks_without_strata_return_none():
+    assert EVENT.stratum(_clip(MADE_TWO)) is None
