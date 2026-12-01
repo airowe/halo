@@ -1,7 +1,7 @@
 import pytest
 
 from hoops.bard import Action, Clip
-from hoops.tasks import ACTOR, EVENT, RESULT, TASKS, chat_messages
+from hoops.tasks import ACTOR, EVENT, RESULT, TASKS, TEACHER_QUESTIONS, chat_messages, single_field_goal
 
 GAME = "bkn-vs-det-0022400861"
 
@@ -100,3 +100,25 @@ def test_chat_messages_put_placeholders_before_text():
 
 def test_chat_messages_without_answer_is_a_prompt():
     assert [m["role"] for m in chat_messages("Q?", None, n_images=1)] == ["user"]
+
+
+@pytest.mark.parametrize(
+    ("actions", "is_shot"),
+    [((MISSED_THREE, REBOUND), True), ((MADE_TWO, FREE_THROW), False), ((MISSED_THREE, MADE_TWO), False)],
+)
+def test_single_field_goal(actions, is_shot):
+    assert single_field_goal(_clip(*actions)) is is_shot
+
+
+@pytest.mark.parametrize(
+    ("question", "text", "parsed"),
+    [
+        (TEACHER_QUESTIONS["catch"], "A", "A"),
+        (TEACHER_QUESTIONS["catch"], "B. Off the dribble", "B"),
+        (TEACHER_QUESTIONS["catch"], "C", None),
+        (TEACHER_QUESTIONS["contest"], "O", "O"),
+        (TEACHER_QUESTIONS["contest"], "The shot was C", "C"),
+    ],
+)
+def test_teacher_answers_parse_to_their_letters(question, text, parsed):
+    assert question.parse(text) == parsed

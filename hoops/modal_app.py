@@ -3,6 +3,7 @@
     modal run hoops/modal_app.py::build --games bkn-vs-det-0022400861 --limit 30
     modal run hoops/modal_app.py::train --model Qwen/Qwen3.5-4B --run smoke-4b --max-steps 20
     modal run hoops/modal_app.py::score --model Qwen/Qwen3.5-4B --adapter smoke-4b --name smoke-4b --limit 64
+    modal run hoops/modal_app.py::teacher --games det-vs-gsw-0022400919 --limit 5 --name probe
 
 Everything lives on the Modal Volume ``halo-hoops`` at /mnt/halo: BARD clips and frames under ``bard/``, adapters
 under ``checkpoints/``, eval reports under ``results/``. Each job prints its wall time for the GPU-hours ledger.
@@ -21,6 +22,7 @@ REPO = Path(__file__).resolve().parent.parent
 RECIPE = "examples/sft/qwen3_5/qwen3.5-bard-lora.yaml"
 HALO_IMAGE = "public.ecr.aws/whitecircle/halo:hopper-1.3.0"
 VLLM_IMAGE = "public.ecr.aws/whitecircle/halo:vllm-0.32.0-1.3.0"
+TEACHER_IMAGE = "nvcr.io/nvidia/nemo-automodel:26.06.00"
 ROOT = Path("/mnt/halo")
 CACHE_ENV = {"HF_HOME": "/mnt/halo/hf", "HF_DATASETS_CACHE": "/mnt/halo/hf/datasets", "TMPDIR": "/mnt/halo/tmp"}
 
@@ -42,6 +44,13 @@ halo_image = (
     .add_local_python_source("hoops")
 )
 vllm_image = modal.Image.from_registry(VLLM_IMAGE).entrypoint([]).env(CACHE_ENV).add_local_python_source("hoops")
+teacher_image = (
+    modal.Image.from_registry(TEACHER_IMAGE)
+    .entrypoint([])
+    .pip_install("decord", "librosa", "imageio-ffmpeg")
+    .env(CACHE_ENV)
+    .add_local_python_source("hoops")
+)
 
 
 def _run(command: list[str], log: Path) -> float:
@@ -105,3 +114,16 @@ def score(model: str, name: str, adapter: str = "", rows: str = "bard/rows/eval.
     if limit:
         command += ["--limit", str(limit)]
     _run(command, ROOT / "logs" / "score" / f"{name}.log")
+
+
+@app.function(image=teacher_image, gpu="H100", volumes={ROOT: volume}, secrets=[hf_secret], timeout=12 * 3600)
+def teacher(games: str, limit: int = 0, name: str = "labels") -> None:
+    """Space-separated games, whose rows must be built first (the build downloads their clips)."""
+    volume.reload()
+    command = [
+        "python", "-m", "hoops.teacher", "--root", f"{ROOT}/bard", "--out", f"{ROOT}/teacher/{name}.jsonl",
+        "--games", *games.split(),
+    ]  # fmt: skip
+    if limit:
+        command += ["--limit", str(limit)]
+    _run(command, ROOT / "logs" / "teacher" / f"{name}.log")

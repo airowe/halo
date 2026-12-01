@@ -76,11 +76,16 @@ EVENT = Task(
 )
 
 
-def _result_label(clip: Clip) -> str | None:
+def single_field_goal(clip: Clip) -> bool:
+    """One 2- or 3-point attempt and no free throw, so 'the shot' names one moment."""
     shots = [a for a in clip.actions if a.action in FIELD_GOALS]
-    if len(shots) != 1 or any(a.action == "Free Throw" for a in clip.actions):
+    return len(shots) == 1 and not any(a.action == "Free Throw" for a in clip.actions)
+
+
+def _result_label(clip: Clip) -> str | None:
+    if not single_field_goal(clip):
         return None
-    return "M" if shots[0].result else "X"
+    return "M" if next(a for a in clip.actions if a.action in FIELD_GOALS).result else "X"
 
 
 RESULT = Task(
@@ -115,3 +120,37 @@ ACTOR = Task(
 
 TASKS = (EVENT, RESULT, ACTOR)
 TASKS_BY_NAME = {task.name: task for task in TASKS}
+
+
+@dataclass(frozen=True)
+class TeacherQuestion:
+    """A question for the teacher, which watches the whole clip, about its single field-goal attempt."""
+
+    name: str
+    text: str
+    parse: Callable[[str], str | None]
+    classes: tuple[str, ...]
+
+
+TEACHER_QUESTIONS = {
+    "catch": TeacherQuestion(
+        name="catch",
+        text=(
+            "Watch the field-goal attempt in this clip. Did the shooter shoot straight off a catch, or off the "
+            "dribble? Answer A if the shooter caught the ball and shot without dribbling, or B if the shooter "
+            "dribbled before the shot. Answer with one letter."
+        ),
+        parse=_one_letter("AB"),
+        classes=("A", "B"),
+    ),
+    "contest": TeacherQuestion(
+        name="contest",
+        text=(
+            "Watch the field-goal attempt in this clip. At the release, was the shot contested or open? Answer C "
+            "if a defender was within arm's length of the shooter with a hand up or closing out, or O if no "
+            "defender was. Answer with one letter."
+        ),
+        parse=_one_letter("CO"),
+        classes=("C", "O"),
+    ),
+}
