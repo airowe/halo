@@ -57,7 +57,9 @@ def build(root: Path, games: list[str], limit: int | None, workers: int) -> None
                 try:
                     rows.extend(future.result())
                 except Exception as error:  # noqa: BLE001 - recorded per clip, and the build fails below
-                    failed.append({"clip": clip.clip_id, "error": repr(error)})
+                    failed.append(
+                        {"clip": clip.clip_id, "error": repr(error), "file": getattr(error, "filename", None)}
+                    )
         _write_jsonl(root / "rows" / f"{game}.jsonl", [halo_row(row) for row in rows])
         _write_jsonl(root / "references" / f"{game}.jsonl", [public_reference(row) for row in rows])
         _write_jsonl(root / "failed" / f"{game}.jsonl", failed)

@@ -24,6 +24,8 @@ HALO_IMAGE = "public.ecr.aws/whitecircle/halo:hopper-1.3.0"
 VLLM_IMAGE = "public.ecr.aws/whitecircle/halo:vllm-0.32.0-1.3.0"
 TEACHER_IMAGE = "nvcr.io/nvidia/nemo-automodel:26.06.00"
 ROOT = Path("/mnt/halo")
+# The package ships its data files (split.json); add_local_python_source copies .py files only.
+HOOPS_IGNORE = ["tests", "**/__pycache__"]
 CACHE_ENV = {"HF_HOME": "/mnt/halo/hf", "HF_DATASETS_CACHE": "/mnt/halo/hf/datasets", "TMPDIR": "/mnt/halo/tmp"}
 
 app = modal.App("halo-hoops")
@@ -34,22 +36,29 @@ build_image = (
     modal.Image.debian_slim(python_version="3.12")
     .apt_install("ffmpeg")
     .pip_install("huggingface_hub>=0.34", "pillow")
-    .add_local_python_source("hoops")
+    .add_local_dir(REPO / "hoops", "/root/hoops", ignore=HOOPS_IGNORE)
 )
 halo_image = (
     modal.Image.from_registry(HALO_IMAGE)
     .entrypoint([])
     .env({**CACHE_ENV, "PYTHONPATH": "/workspace", "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True"})
     .add_local_file(REPO / RECIPE, f"/opt/hoops/{RECIPE}")
-    .add_local_python_source("hoops")
+    .add_local_dir(REPO / "hoops", "/root/hoops", ignore=HOOPS_IGNORE)
 )
-vllm_image = modal.Image.from_registry(VLLM_IMAGE).entrypoint([]).env(CACHE_ENV).add_local_python_source("hoops")
+# The vLLM image ships python3 only, and Modal looks for `python` to read the image's version.
+vllm_image = (
+    modal.Image.from_registry(VLLM_IMAGE)
+    .entrypoint([])
+    .run_commands('ln -sf "$(command -v python3)" /usr/local/bin/python')
+    .env(CACHE_ENV)
+    .add_local_dir(REPO / "hoops", "/root/hoops", ignore=HOOPS_IGNORE)
+)
 teacher_image = (
     modal.Image.from_registry(TEACHER_IMAGE)
     .entrypoint([])
     .pip_install("decord", "librosa", "imageio-ffmpeg")
     .env(CACHE_ENV)
-    .add_local_python_source("hoops")
+    .add_local_dir(REPO / "hoops", "/root/hoops", ignore=HOOPS_IGNORE)
 )
 
 
