@@ -45,10 +45,20 @@ answers short questions about it. Qwen3.5-4B trains alongside; whichever holds u
 The NVIDIA model was fine-tuned only on questions built from BARD's labels, so its catch and contest answers are
 zero-shot. They train nothing until a hand check on training clips says they are usable.
 
-**Hosted teacher (Dec 2, not run yet).** `hoops/hosted_teacher.py` asks Nemotron 3.5 Super VL the same two questions over
-Baseten's model API, with 40 frames a clip at 672x384. The first test is the 50 training clips of
-`hoops/shot_clips.json`. Adam labels the same 50 without seeing any model's answers, so one set of labels can judge every
-teacher tried.
+**Hosted teacher (Dec 2): failed, trains nothing.** `hoops/hosted_teacher.py` asks Nemotron 3.5 Super VL the same two
+questions over Baseten's model API, with 40 frames a clip at 672x384 and the answer held to a JSON schema. It ran on the 50
+training clips of `hoops/shot_clips.json`, which Adam labelled without seeing any model's answers. Agreement with Adam:
+
+| Question | Reasoning off | Reasoning on | Always the commoner answer |
+|---|---|---|---|
+| catch, all | 30/50 | 32/50 | 26/50 |
+| catch: catch / dribble | 4/24, 26/26 | 9/24, 23/26 | 0/24, 26/26 |
+| contest, all | 26/50 | 29/50 | 38/50 |
+| contest: contested / open | 15/38, 11/12 | 26/38, 3/12 | 38/38, 0/12 |
+
+The mark proposed before the run was 85% overall and 75% on each answer. One prompt and one frame count were tried. The two
+passes cost $0.36 at list price, by the tokens the host reported. The 50 labels stay outside this repository and can judge
+the next teacher.
 
 **Gold set.** Adam labelled 200 field goals from the eval games (`hoops/gold_clips.json`, drawn before any training) for
 catch or dribble and contested or open, finished Dec 2. The labels stay outside this repository. They are used once, for

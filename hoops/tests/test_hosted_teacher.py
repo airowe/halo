@@ -18,7 +18,7 @@ MODEL = "some/model"
 JPEGS = [b"first", b"second"]
 
 
-def _reply(content="A", finish="stop"):
+def _reply(content='{"answer": "A"}', finish="stop"):
     return {"choices": [{"message": {"content": content}, "finish_reason": finish}], "usage": {"prompt_tokens": 7}}
 
 
@@ -53,6 +53,13 @@ def test_request_shows_the_frames_in_order_before_the_question():
     assert (body["model"], body["reasoning_effort"], body["temperature"]) == (MODEL, "none", 0)
 
 
+@pytest.mark.parametrize("question", TEACHER_QUESTIONS.values(), ids=lambda q: q.name)
+def test_request_holds_the_answer_to_the_questions_letters(question):
+    schema = request_body(MODEL, JPEGS, 9.6, question, "none")["response_format"]["json_schema"]["schema"]
+    assert schema["properties"]["answer"]["enum"] == list(question.classes)
+    assert schema["required"] == ["answer"]
+
+
 def test_both_questions_share_their_frames_as_a_prefix_the_host_can_cache():
     parts = [request_body(MODEL, JPEGS, 9.6, q, "none")["messages"][0]["content"] for q in TEACHER_QUESTIONS.values()]
     assert parts[0][:-1] == parts[1][:-1]
@@ -60,14 +67,14 @@ def test_both_questions_share_their_frames_as_a_prefix_the_host_can_cache():
 
 @pytest.mark.parametrize(
     ("output", "label"),
-    [("A", "A"), (" B.\n", "B"), ("**A**", "A"), ("A defender closes out, so B", None), ("C", None), ("", None)],
+    [('{"answer": "A"}', "A"), ('{ "answer": "B" }\n', "B"), ('{"answer": "C"}', None), ("A", None), ("", None)],
 )
-def test_a_label_is_one_letter_and_nothing_else(output, label):
+def test_a_label_is_the_answer_field_when_it_is_one_of_the_letters(output, label):
     assert label_of(_reply(output), CATCH) == label
 
 
 def test_an_answer_cut_by_the_token_limit_has_no_label():
-    assert label_of(_reply("A", finish="length"), CATCH) is None
+    assert label_of(_reply(finish="length"), CATCH) is None
 
 
 def test_a_reply_with_no_content_has_no_label():

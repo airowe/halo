@@ -29,7 +29,7 @@ ENDPOINT = "https://inference.baseten.co/v1/chat/completions"
 MODEL = "nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B"
 # About 4 a second on BARD's median 10-second clip, where a dribble takes about half a second.
 FRAMES_PER_CLIP = 40
-MAX_TOKENS = {"none": 16, "high": 8192}
+MAX_TOKENS = {"none": 64, "high": 8192}
 MAX_TRIES = 8
 FIRST_WAIT_S = 4.0
 TIMEOUT_S = 300
@@ -47,20 +47,35 @@ def request_body(
         for jpeg in jpegs
     ]
     intro = f"These are {len(jpegs)} frames, in order, evenly spaced over a {seconds:.1f}-second basketball broadcast clip."
+    schema = {
+        "type": "object",
+        "properties": {"answer": {"type": "string", "enum": list(question.classes)}},
+        "required": ["answer"],
+        "additionalProperties": False,
+    }
     return {
         "model": model,
         "messages": [{"role": "user", "content": [*images, {"type": "text", "text": f"{intro} {question.text}"}]}],
         "temperature": 0,
         "max_tokens": MAX_TOKENS[effort],
         "reasoning_effort": effort,
+        "response_format": {
+            "type": "json_schema",
+            "json_schema": {"name": "answer", "strict": True, "schema": schema},
+        },
     }
 
 
 def label_of(reply: dict[str, Any], question: TeacherQuestion) -> str | None:
-    """The reply's letter, or ``None`` unless the whole answer is one of the question's letters."""
+    """The reply's letter, or ``None`` for an answer that was cut short or breaks the requested format."""
     choice = reply["choices"][0]
-    answer = (choice["message"]["content"] or "").strip(" \n.*")
-    return answer if choice["finish_reason"] == "stop" and answer in question.classes else None
+    if choice["finish_reason"] != "stop":
+        return None
+    try:
+        answer = json.loads(choice["message"]["content"] or "")["answer"]
+    except (json.JSONDecodeError, KeyError, TypeError):
+        return None
+    return answer if answer in question.classes else None
 
 
 def ask(
