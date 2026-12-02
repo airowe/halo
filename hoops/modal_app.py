@@ -45,11 +45,15 @@ halo_image = (
     .add_local_file(REPO / RECIPE, f"/opt/hoops/{RECIPE}")
     .add_local_dir(REPO / "hoops", "/root/hoops", ignore=HOOPS_IGNORE)
 )
-# The vLLM image ships python3 only, and Modal looks for `python` to read the image's version.
+# The vLLM image ships python3 only, and its PYTHONPATH sitecustomize (vLLM patches) shadows Modal's, which is what
+# puts Modal's mounted client dependencies (/__modal/deps) on sys.path; append them from the image's own copy.
 vllm_image = (
     modal.Image.from_registry(VLLM_IMAGE)
     .entrypoint([])
-    .run_commands('ln -sf "$(command -v python3)" /usr/local/bin/python')
+    .run_commands(
+        'ln -sf "$(command -v python3)" /usr/local/bin/python',
+        "echo \"import sys; sys.path.append('/__modal/deps')\" >> /opt/vllm_patches/sitecustomize.py",
+    )
     .env(CACHE_ENV)
     .add_local_dir(REPO / "hoops", "/root/hoops", ignore=HOOPS_IGNORE)
 )
