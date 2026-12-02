@@ -110,19 +110,24 @@ Projection for one epoch of the run 1 mix (~24k rows, ~1,500 steps): 9B about 4.
 
 ## Baselines (zero-shot, the 9 eval games, greedy, thinking off, seed 0)
 
+These are the bars. Answers are held to each task's `answer_regex` (vLLM structured outputs), so no row is unparsed.
+
 | Task (n) | Metric | Qwen3.5-9B | Qwen3.5-4B |
 |---|---|---|---|
-| event (2,194) | balanced over A–H | 0.630 | 0.608 |
-| | exact set | 0.167 | 0.124 |
-| result (1,227) | balanced (M / X recall) | 0.663 (0.34 / 0.99) | 0.541 (0.80 / 0.28) |
-| | stratified (made / missed+rebound / missed, no rebound) | 0.767 (0.34 / 0.99 / 0.97) | 0.458 (0.80 / 0.28 / 0.30) |
-| actor (1,309) | number + colour exact | 0.242 | 0.003 |
-| | unparsed | 0.000 | 0.968 |
+| event (2,194) | balanced over A–H | 0.619 | 0.629 |
+| | exact set | 0.105 | 0.115 |
+| result (1,227) | balanced (M / X recall) | 0.663 (0.34 / 0.99) | 0.539 (0.80 / 0.27) |
+| | stratified (made / missed+rebound / missed, no rebound) | 0.768 (0.34 / 0.99 / 0.97) | 0.457 (0.80 / 0.27 / 0.30) |
+| actor (1,309) | number + colour exact | 0.251 | 0.162 |
 
-Event per class, 9B: 2PT 0.56, 3PT 0.65, FT 0.85, rebound 0.62, foul 0.65, turnover 0.53, steal 0.70, block 0.48.
-The 9B base answers "missed" almost always. The 4B base explains itself on actor and is cut off at 32 tokens, so
-its actor number is a format failure, not a reading. The regex-forced answer format (design review) fixes that
-before these numbers are frozen as the bars.
+Event per class, 9B: 2PT 0.56, 3PT 0.65, FT 0.85, rebound 0.57, foul 0.63, turnover 0.51, steal 0.73, block 0.46.
+The 9B base answers "missed" almost always; the 4B leans "made". Free decoding (the first run) gave the 9B 0.630 /
+0.167 on event and left 97% of the 4B's actor answers unparsed; the forced format costs the 9B some exact-set
+matches and turns the 4B's actor score from a format failure into a reading.
+
+Where the 9B's first baseline time went: frames were read from the volume one JPEG at a time (~29 ms each, 15.7
+min for the eval set) before any generation; generation itself took under 5 min. Frames now load on 32 threads in
+512-row chunks, and the 4B forced-format run took 7.6 min end to end.
 
 ## GPU-hours ledger
 
@@ -133,9 +138,20 @@ before these numbers are frozen as the bars.
 | Dec 1 | smoke 4B, 20 steps | B200 | 3.2 | |
 | Dec 1 | smoke 9B, 20 steps | B200 | 5.3 | |
 | Dec 1 | score probe, 20 rows (+ short grpclib crash loops) | H100 | 3.0 | |
-| Dec 1 | baseline 9B, eval games | H100 | 89.0 | generation 3.5 min; the rest unlogged, likely FlashInfer's first-run GDN JIT; to check |
-| Dec 1 | baseline 4B, eval games | H100 | 12.4 | |
-| | **total** | | **2.2 h** | frame builds ran on CPU |
+| Dec 1 | baseline 9B, eval games, free decoding | H100 | 89.0 | mostly serial frame reads; see Baselines |
+| Dec 1 | baseline 4B, eval games, free decoding | H100 | 12.4 | |
+| Dec 2 | baseline 9B, forced format (serial frame reads) | H100 | 23.4 | 15.7 min of it reading frames |
+| Dec 2 | baseline 4B, forced format (parallel frame reads) | H100 | 7.6 | |
+| | **total** | | **2.7 h** | frame builds, length check and gold encodes ran on CPU |
+
+## Writeup notes
+
+- **Retraining needs Blackwell.** Qwen3.5's LoRA SFT fails at step 0 on H100 under Halo 1.3.0: fla refuses the
+  gated delta-rule backward under the images' Triton 3.6
+  ([whitecircle/halo#309](https://github.com/whitecircle/halo/issues/309)). Retrain on a B200 or B300 with
+  `halo:blackwell-1.3.0`. Scoring (vLLM) runs on either.
+- Print the "a rebound is listed, so it missed" rule (90.8% on single field goals) beside the made/missed score, and
+  the label co-occurrence (Rebound ⇒ a missed shot 97.7%) beside the event score.
 
 ## Open items for Adam
 
@@ -143,5 +159,7 @@ before these numbers are frozen as the bars.
   since a Hopper retrain hits #309. Draft in the session notes folder.
 
 
-- Gold set (~200 held-out shot clips, blind) for catch/dribble and contest.
+- Label the gold set: 200 pre-registered eval-game field goals (`hoops/gold_clips.json`) on a private labeling
+  page, re-encoded at 270p and 12 fps with no audio, title or labels. About 1 to 1.5 hours. Answers save as you go;
+  export the JSON when done. Used once, for the final report only.
 - White Circle: is publishing clip references instead of frames acceptable; are open-weight teacher labels fine.
