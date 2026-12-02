@@ -125,7 +125,7 @@ def build(games: str, limit: int = 0) -> None:
     merge_rows.remote()
 
 
-@app.function(image=halo_image, volumes={ROOT: volume}, secrets=[hf_secret], cpu=8, timeout=3600)
+@app.function(image=halo_image, volumes={ROOT: volume}, secrets=[hf_secret], cpu=8, timeout=2 * 3600)
 def check_lengths(rows: str = "bard/rows/train.jsonl bard/rows/dev.jsonl", model: str = "") -> None:
     """Fail if any row would pass the recipe's max_length once Halo expands its images; space-separated row files."""
     volume.reload()

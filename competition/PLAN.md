@@ -105,7 +105,9 @@ teacher stay on H100.
 | Seconds per step (16 rows) | 7.1 | 10.8 |
 | Trainable (LoRA r 32 incl. linear attention) | 61M (1.3%) | 80M (0.85%) |
 
-Rows are about 2,110 tokens each (8 frames x 252 + prompt), uniform; none came near `max_length` 4096.
+Rows are about 2,110 tokens each (8 frames x 252 + prompt), uniform. `hoops/check_lengths.py` puts the longest of the
+first 6,279 built rows (all 9 eval games, 2 train, 1 dev) at 2,125 tokens against `max_length` 4096; the other 48
+games are still to be built and checked.
 Projection for one epoch of the run 1 mix (~24k rows, ~1,500 steps): 9B about 4.5 B200-hours, 4B about 3.
 
 ## Baselines (zero-shot, the 9 eval games, greedy, thinking off, seed 0)
@@ -121,13 +123,24 @@ These are the bars. Answers are held to each task's `answer_regex` (vLLM structu
 | actor (1,309) | number + colour exact | 0.251 | 0.162 |
 
 Event per class, 9B: 2PT 0.56, 3PT 0.65, FT 0.85, rebound 0.57, foul 0.63, turnover 0.51, steal 0.73, block 0.46.
-The 9B base answers "missed" almost always; the 4B leans "made". Free decoding (the first run) gave the 9B 0.630 /
+The 9B base leans "missed" (it catches 34% of makes); the 4B leans "made". Always answering "missed" scores 0.5
+balanced and 0.667 stratified. Free decoding (the first run) gave the 9B 0.630 /
 0.167 on event and left 97% of the 4B's actor answers unparsed; the forced format costs the 9B some exact-set
 matches and turns the 4B's actor score from a format failure into a reading.
 
 Where the 9B's first baseline time went: frames were read from the volume one JPEG at a time (~29 ms each, 15.7
 min for the eval set) before any generation; generation itself took under 5 min. Frames now load on 32 threads in
 512-row chunks, and the 4B forced-format run took 7.6 min end to end.
+
+## General-skills guard (base models, greedy, thinking off, seed 0)
+
+The fixed items an adapter is compared on: 500 MMLU-Pro, 500 MMStar, all 541 IFEval prompts (`hoops/guard.py`).
+Choice answers are forced to a letter with no reasoning, so these are not comparable to published scores.
+
+| Base | MMLU-Pro | MMStar | IFEval strict | IFEval loose |
+|---|---|---|---|---|
+| Qwen3.5-9B | 0.520 | 0.668 | 0.834 | 0.876 |
+| Qwen3.5-4B | 0.448 | 0.590 | 0.815 | 0.861 |
 
 ## GPU-hours ledger
 
@@ -142,7 +155,8 @@ min for the eval set) before any generation; generation itself took under 5 min.
 | Dec 1 | baseline 4B, eval games, free decoding | H100 | 12.4 | |
 | Dec 2 | baseline 9B, forced format (serial frame reads) | H100 | 23.4 | 15.7 min of it reading frames |
 | Dec 2 | baseline 4B, forced format (parallel frame reads) | H100 | 7.6 | |
-| | **total** | | **2.7 h** | frame builds, length check and gold encodes ran on CPU |
+| Dec 2 | guard, base 9B and 4B | H100 | 4.1 + 3.2 | |
+| | **total** | | **2.8 h** | frame builds, length check and gold encodes ran on CPU |
 
 ## Writeup notes
 

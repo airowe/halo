@@ -32,7 +32,7 @@ def main() -> None:
     parser.add_argument("--rows", type=Path, nargs="+", required=True)
     parser.add_argument("--model", help="override the recipe's model_name_or_path")
     args = parser.parse_args()
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", force=True)
 
     recipe = yaml.safe_load(args.recipe.read_text())
     processor = AutoProcessor.from_pretrained(args.model or recipe["model_name_or_path"])
