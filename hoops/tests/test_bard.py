@@ -2,7 +2,7 @@ import random
 
 import pytest
 
-from hoops.bard import Action, Clip, load_split, parse_actions
+from hoops.bard import SWAPPED_COLORS, Action, Clip, load_clips, load_split, parse_actions
 
 NVIDIA_SEED = 42
 NVIDIA_UNSEEN_GAMES = 9
@@ -66,6 +66,24 @@ def test_parse_actions_reads_bard_cell():
         Action("0", "Turnover", None, None, None, "black"),
         Action("8", "2PT Shot", True, True, "45", "white"),
     )
+
+
+@pytest.mark.parametrize(
+    ("game", "colors"),
+    [("gsw-vs-mem-0022400366", ["blue", "red"]), ("gsw-vs-nyk-0022400885", ["red", "blue"])],
+    ids=["swapped game", "other game"],
+)
+def test_load_clips_swaps_only_the_mislabelled_game(tmp_path, game, colors):
+    fields = {"action": "Rebound", "result": None, "assisted": None, "other_player": None}
+    actions = [{"player": "00", "color": "red", **fields}, {"player": "7", "color": "blue", **fields}]
+    labels = tmp_path / "labels.csv"
+    labels.write_text(f'urls;actions\n{game}/1.mp4;"{actions}"\n')
+    (clip,) = load_clips(labels)
+    assert [(action.player, action.color) for action in clip.actions] == list(zip(["00", "7"], colors, strict=True))
+
+
+def test_swapped_games_are_training_games():
+    assert set(SWAPPED_COLORS) <= load_split().train_games
 
 
 def test_clip_ids():

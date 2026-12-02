@@ -3,7 +3,7 @@
 import ast
 import csv
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Literal
 
@@ -11,6 +11,8 @@ BARD_REPO = "GabrieleGiudici/BARD"
 BARD_REVISION = "d98a075d42c46518cf5b3c7255cb4c6d207adeef"
 LABELS_FILE = "dataset_paths.csv"
 SPLIT_PATH = Path(__file__).with_name("split.json")
+# Games whose two team colours BARD has the wrong way round: here the Warriors wear navy and Memphis red.
+SWAPPED_COLORS = {"gsw-vs-mem-0022400366": {"red": "blue", "blue": "red"}}
 
 Split = Literal["train", "dev", "eval"]
 
@@ -62,9 +64,18 @@ def parse_actions(cell: str) -> tuple[Action, ...]:
     return tuple(Action(**entry) for entry in ast.literal_eval(cell))
 
 
+def _fix_colors(clip: Clip) -> Clip:
+    if clip.game not in SWAPPED_COLORS:
+        return clip
+    swap = SWAPPED_COLORS[clip.game]
+    return replace(clip, actions=tuple(replace(action, color=swap[action.color]) for action in clip.actions))
+
+
 def load_clips(labels_csv: Path) -> list[Clip]:
+    """Every labelled clip, its team colours corrected where ``SWAPPED_COLORS`` names its game."""
     with labels_csv.open(newline="") as handle:
-        return [Clip(row["urls"], parse_actions(row["actions"])) for row in csv.DictReader(handle, delimiter=";")]
+        rows = csv.DictReader(handle, delimiter=";")
+        return [_fix_colors(Clip(row["urls"], parse_actions(row["actions"]))) for row in rows]
 
 
 def load_split(path: Path = SPLIT_PATH) -> GameSplit:

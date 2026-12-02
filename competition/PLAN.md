@@ -199,13 +199,15 @@ Two things seen while judging:
 - **The scoreboard can give the result away.** The score on screen changes in some clips after a made shot, so a
   made/missed answer may come from reading it. Measure that before claiming the model sees the shot go in.
 
-## Jersey colour check (Dec 2): one game swapped, no label changed yet
+## Jersey colour check (Dec 2): one training game corrected
 
 BARD gives each game two colours, one per team. One frame from each of the 60 games was compared by eye with the jersey
 numbers listed under each colour. Nobody has checked those calls, and one frame cannot show an error in a single clip.
 
 - **One swap, in training.** In `gsw-vs-mem-0022400366` the Warriors wear dark navy and are labelled red, and Memphis
-  wears red and is labelled blue. All 138 of its actor rows carry the wrong colour. The fix is to swap the two labels.
+  wears red and is labelled blue. BARD's labels
+  gave all 138 of its actor rows the wrong colour. `SWAPPED_COLORS` in `hoops/bard.py` swaps the two (Adam approved, Dec 2);
+  the rebuilt train file differs in those 138 rows and nowhere else. Every other label is as BARD ships it.
 - **No swap in the 5 dev or 9 eval games.**
 - **Debatable shades.** The label is on the right team, but another colour word fits as well or better:
 
