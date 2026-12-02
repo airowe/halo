@@ -1,7 +1,8 @@
-"""Modal jobs for the BARD entry: build rows on CPU, train with Halo on one H100, score with vLLM on one H100.
+"""Modal jobs for the BARD entry: build rows on CPU, train with Halo on one B200, score with vLLM on one H100.
 
     modal run hoops/modal_app.py::build --games bkn-vs-det-0022400861 --limit 30
     modal run hoops/modal_app.py::train --model Qwen/Qwen3.5-4B --run smoke-4b --max-steps 20
+    modal run hoops/modal_app.py::train_h100 --model Qwen/Qwen3.5-4B --run smoke-4b-h100 --max-steps 20
     modal run hoops/modal_app.py::score --model Qwen/Qwen3.5-4B --adapter smoke-4b --name smoke-4b --limit 64
     modal run hoops/modal_app.py::teacher --games det-vs-gsw-0022400919 --limit 5 --name probe
 
@@ -21,6 +22,10 @@ from hoops.bard import load_split
 REPO = Path(__file__).resolve().parent.parent
 RECIPE = "examples/sft/qwen3_5/qwen3.5-bard-lora.yaml"
 HALO_IMAGE = "public.ecr.aws/whitecircle/halo:blackwell-1.3.0"
+HALO_HOPPER_IMAGE = "public.ecr.aws/whitecircle/halo:hopper-1.3.0"
+# This checkout's Halo, beside the image's own 1.3.0 copy in /workspace rather than over it, so no stale file mixes in.
+HALO_ROOT = "/opt/halo"
+HALO_DIRS = ("halo", "scripts", "jinja-templates", "launcher-configs")
 VLLM_IMAGE = "public.ecr.aws/whitecircle/halo:vllm-0.32.0-1.3.0"
 TEACHER_IMAGE = "nvcr.io/nvidia/nemo-automodel:26.06.00"
 ROOT = Path("/mnt/halo")
@@ -38,13 +43,21 @@ build_image = (
     .pip_install("huggingface_hub>=0.34", "pillow")
     .add_local_dir(REPO / "hoops", "/root/hoops", ignore=HOOPS_IGNORE)
 )
-halo_image = (
-    modal.Image.from_registry(HALO_IMAGE)
-    .entrypoint([])
-    .env({**CACHE_ENV, "PYTHONPATH": "/workspace", "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True"})
-    .add_local_file(REPO / RECIPE, f"/opt/hoops/{RECIPE}")
-    .add_local_dir(REPO / "hoops", "/root/hoops", ignore=HOOPS_IGNORE)
-)
+
+
+def _halo_image(tag: str) -> modal.Image:
+    """``tag`` running this checkout's ``halo/``: first on PYTHONPATH, and the cwd of every ``python -m``."""
+    env = {**CACHE_ENV, "PYTHONPATH": HALO_ROOT, "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True"}
+    image = modal.Image.from_registry(tag).entrypoint([]).env(env).workdir(HALO_ROOT)
+    for name in HALO_DIRS:
+        image = image.add_local_dir(REPO / name, f"{HALO_ROOT}/{name}", ignore=["**/__pycache__"])
+    return image.add_local_file(REPO / RECIPE, f"{HALO_ROOT}/{RECIPE}").add_local_dir(
+        REPO / "hoops", "/root/hoops", ignore=HOOPS_IGNORE
+    )
+
+
+halo_image = _halo_image(HALO_IMAGE)
+halo_hopper_image = _halo_image(HALO_HOPPER_IMAGE)
 # The vLLM image ships python3 only, and its PYTHONPATH sitecustomize (vLLM patches) shadows Modal's, which is what
 # puts Modal's mounted client dependencies (/__modal/deps) on sys.path; append them from the image's own copy.
 vllm_image = (
@@ -153,7 +166,7 @@ def check_lengths(
     """Fail if any row would pass the recipe's max_length once Halo expands its images; space-separated row files."""
     volume.reload()
     command = [
-        "python", "-m", "hoops.check_lengths", "--recipe", f"/opt/hoops/{RECIPE}",
+        "python", "-m", "hoops.check_lengths", "--recipe", f"{HALO_ROOT}/{RECIPE}",
         "--rows", *(f"{ROOT}/{path}" for path in rows.split()), "--shard", str(shard), "--shards", str(shards),
     ]  # fmt: skip
     if model:
@@ -167,15 +180,30 @@ def check_all_lengths(shards: int = 12) -> None:
     list(check_lengths.map(range(shards), kwargs={"shards": shards}))
 
 
-# B200: fla 0.6 refuses Qwen3.5's gated delta-rule backward on Hopper under the images' Triton 3.6.
-@app.function(image=halo_image, gpu="B200", volumes={ROOT: volume}, secrets=[hf_secret], timeout=6 * 3600)
-def train(model: str, run: str, max_steps: int = -1) -> None:
+def _train(model: str, run: str, max_steps: int) -> None:
     volume.reload()
+    # The image installs its own Halo in /workspace; a run on that copy would train without this checkout's changes.
+    located = subprocess.run(
+        ["python", "-c", "import halo.cli; print(halo.cli.__file__)"], check=True, capture_output=True, text=True
+    ).stdout.strip()
+    if located != f"{HALO_ROOT}/halo/cli.py":
+        raise RuntimeError(f"halo imports from {located}, not from {HALO_ROOT}")
     command = [
-        "halo", "launch", "sft", f"/opt/hoops/{RECIPE}", "-n", "1",
+        "halo", "launch", "sft", f"{HALO_ROOT}/{RECIPE}", "-n", "1", "--enable_efficiency_metrics=true",
         f"--model_name_or_path={model}", f"--output_dir={ROOT}/checkpoints/{run}", f"--max_steps={max_steps}",
     ]  # fmt: skip
     _run(command, ROOT / "logs" / "train" / f"{run}.log")
+
+
+@app.function(image=halo_image, gpu="B200", volumes={ROOT: volume}, secrets=[hf_secret], timeout=6 * 3600)
+def train(model: str, run: str, max_steps: int = -1) -> None:
+    _train(model, run, max_steps)
+
+
+@app.function(image=halo_hopper_image, gpu="H100", volumes={ROOT: volume}, secrets=[hf_secret], timeout=6 * 3600)
+def train_h100(model: str, run: str, max_steps: int = -1) -> None:
+    """Runs fla's gated delta-rule backward in torch (halo/kernels/gated_delta_backward.py)."""
+    _train(model, run, max_steps)
 
 
 @app.function(image=vllm_image, gpu="H100", volumes={ROOT: volume}, secrets=[hf_secret], timeout=3 * 3600)
