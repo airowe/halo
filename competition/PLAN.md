@@ -43,7 +43,11 @@ answers short questions about it. Qwen3.5-4B trains alongside; whichever holds u
 | contest | single-field-goal clips | C / O | NVIDIA teacher, after a hand check; definition `CONTEST_DEFINITION` (Adam, 2026-11-25), quoted verbatim |
 
 The NVIDIA model was fine-tuned only on questions built from BARD's labels, so its catch and contest answers are
-zero-shot. They train nothing until Adam's blind gold set (held-out games only) says they are usable.
+zero-shot. They train nothing until a hand check on training clips says they are usable.
+
+**Gold set.** Adam labelled 200 field goals from the eval games (`hoops/gold_clips.json`, drawn before any training) for
+catch or dribble and contested or open, finished Dec 2. The labels stay outside this repository. They are used once, for
+the final report, and never for tuning or for admitting teacher labels.
 
 ## Code
 
@@ -263,9 +267,4 @@ The three eval teams hold 193 of the 1,312 eval actor rows. The last two rows ar
 
 - Sync the public fork's `competition` branch: it is still at e4048dd7, so it does not hold `base_commit` db5cca3f.
 - Post the reply to whitecircle/halo#309 (draft in the session notes folder).
-
-
-- Label the gold set: 200 pre-registered eval-game field goals (`hoops/gold_clips.json`) on a private labeling
-  page, re-encoded at 270p and 12 fps with no audio, title or labels. About 1 to 1.5 hours. Answers save as you go;
-  export the JSON when done. Used once, for the final report only.
 - White Circle: is publishing clip references instead of frames acceptable; are open-weight teacher labels fine.
