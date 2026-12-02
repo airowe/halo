@@ -45,6 +45,11 @@ answers short questions about it. Qwen3.5-4B trains alongside; whichever holds u
 The NVIDIA model was fine-tuned only on questions built from BARD's labels, so its catch and contest answers are
 zero-shot. They train nothing until a hand check on training clips says they are usable.
 
+**Hosted teacher (Dec 2, not run yet).** `hoops/hosted_teacher.py` asks Nemotron 3.5 Super VL the same two questions over
+Baseten's model API, with 40 frames a clip at 672x384. The first test is the 50 training clips of
+`hoops/shot_clips.json`. Adam labels the same 50 without seeing any model's answers, so one set of labels can judge every
+teacher tried.
+
 **Gold set.** Adam labelled 200 field goals from the eval games (`hoops/gold_clips.json`, drawn before any training) for
 catch or dribble and contested or open, finished Dec 2. The labels stay outside this repository. They are used once, for
 the final report, and never for tuning or for admitting teacher labels.
@@ -59,6 +64,7 @@ the final report, and never for tuning or for admitting teacher labels.
 | `hoops/rows.py`, `hoops/build_rows.py` | Halo rows (frame paths) and public references (clip + frame indices) |
 | `hoops/scoring.py`, `hoops/eval.py` | per task: exact match, per-class and balanced accuracy, unparsed rate; vLLM, greedy, thinking off |
 | `hoops/teacher.py` | NVIDIA model on shot clips, resumable |
+| `hoops/hosted_teacher.py` | a hosted open-weight model on the 50 hand-check clips, resumable |
 | `hoops/modal_app.py` | build (CPU), train (Halo `blackwell-1.3.0` on a B200, or `hopper-1.3.0` on an H100), score (Halo `vllm-0.32.0-1.3.0`), teacher |
 | `examples/sft/qwen3_5/qwen3.5-bard-lora.yaml` | the Halo recipe |
 
