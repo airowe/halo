@@ -92,7 +92,7 @@ frames at 576x320 (jersey digits are about 10 px at 672x384 already).
 
 ## Smoke test (Dec 1, 20 steps, batch 4 x accumulation 4, 1,052 rows from 2 train games)
 
-**Training runs on B200, not H100.** On Hopper, fla 0.6 refuses Qwen3.5's gated delta-rule backward under the images'
+**Training runs on B200, not H100** (Adam approved, Dec 1; manifest `run.hardware: B200`). On Hopper, fla 0.6 refuses Qwen3.5's gated delta-rule backward under the images'
 Triton 3.6 ("Triton >= 3.4.0 and < 3.7.1 on Hopper GPUs produces incorrect results"). Both models failed at step 0 on
 H100. `train` now uses `halo:blackwell-1.3.0` on a B200: the same Halo release, no dependency change. Scoring and the
 teacher stay on H100.
@@ -138,8 +138,6 @@ before these numbers are frozen as the bars.
 
 ## Open items for Adam
 
-- B200 for training (about 1.6x an H100's hourly price on Modal; 9B steps are fast enough that an epoch is ~4.5 h).
-  The alternative is installing tilelang into the Hopper image, which changes Halo's dependency stack.
 
 - Gold set (~200 held-out shot clips, blind) for catch/dribble and contest.
 - White Circle: is publishing clip references instead of frames acceptable; are open-weight teacher labels fine.
