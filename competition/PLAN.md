@@ -45,20 +45,25 @@ answers short questions about it. Qwen3.5-4B trains alongside; whichever holds u
 The NVIDIA model was fine-tuned only on questions built from BARD's labels, so its catch and contest answers are
 zero-shot. They train nothing until a hand check on training clips says they are usable.
 
-**Hosted teacher (Dec 2): failed, trains nothing.** `hoops/hosted_teacher.py` asks Nemotron 3.5 Super VL the same two
-questions over Baseten's model API, with 40 frames a clip at 672x384 and the answer held to a JSON schema. It ran on the 50
-training clips of `hoops/shot_clips.json`, which Adam labelled without seeing any model's answers. Agreement with Adam:
+**Hosted teachers (Dec 2): none passed, so they train nothing.** `hoops/hosted_teacher.py` asks an open-weight model the
+same two questions over Baseten's model API, with 40 frames a clip at 672x384 and the answer held to a JSON schema. Three
+models ran on the 50 training clips of `hoops/shot_clips.json`, which Adam labelled without seeing any model's answers.
+Agreement with Adam:
 
-| Question | Reasoning off | Reasoning on | Always the commoner answer |
-|---|---|---|---|
-| catch, all | 30/50 | 32/50 | 26/50 |
-| catch: catch / dribble | 4/24, 26/26 | 9/24, 23/26 | 0/24, 26/26 |
-| contest, all | 26/50 | 29/50 | 38/50 |
-| contest: contested / open | 15/38, 11/12 | 26/38, 3/12 | 38/38, 0/12 |
+| Model | Reasoning | catch, all | catch / dribble | contest, all | contested / open | List price |
+|---|---|---|---|---|---|---|
+| Nemotron 3.5 Super VL | off | 30/50 | 4/24, 26/26 | 26/50 | 15/38, 11/12 | $0.23 |
+| Nemotron 3.5 Super VL | on | 32/50 | 9/24, 23/26 | 29/50 | 26/38, 3/12 | $0.13 |
+| GLM-5.3 Flash | on | 39/50 | 20/24, 19/26 | 38/50 | 33/38, 5/12 | $0.21 |
+| DeepSeek V4.1 Flash 1017 | on | 30/50 | 8/24, 22/26 | 35/50 | 34/38, 1/12 | $0.54 |
+| Always the commoner answer | | 26/50 | 0/24, 26/26 | 38/50 | 38/38, 0/12 | |
 
-The mark proposed before the run was 85% overall and 75% on each answer. One prompt and one frame count were tried. The two
-passes cost $0.36 at list price, by the tokens the host reported. The 50 labels stay outside this repository and can judge
-the next teacher.
+The mark proposed before the first run was 85% overall and 75% on each answer. Nemotron's second pass read most of its
+input from the host's cache, which is why it cost less. One prompt and one frame count were tried.
+
+With reasoning on, GLM and Nemotron gave the same catch or dribble answer on 25 clips, and 23 of those matched Adam (6 of 7
+catches, 17 of 18 dribbles). That pairing was picked after seeing the results, so it needs fresh clips before it counts. The
+50 labels stay outside this repository.
 
 **Gold set.** Adam labelled 200 field goals from the eval games (`hoops/gold_clips.json`, drawn before any training) for
 catch or dribble and contested or open, finished Dec 2. The labels stay outside this repository. They are used once, for
