@@ -6,7 +6,10 @@ each processor's own resize settings are; ``MAX_PIXELS`` is only passed on as a 
 
 import math
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+
+from PIL import Image
 
 FRAMES_PER_ROW = 8
 # Qwen3.5 merges 2x2 patches of 16 px into one vision token, so a frame costs (w/32)*(h/32) tokens.
@@ -14,6 +17,8 @@ PATCH_PIXELS = 32
 # 672x384 on BARD's 720p: 252 tokens a frame, about 2k for an 8-frame row.
 MAX_PIXELS = 672 * 384
 JPEG_QUALITY = 2
+# Frames sit on a network volume, where one read costs tens of milliseconds: read many at once.
+LOAD_WORKERS = 32
 
 
 def sample_indices(n_frames: int, k: int = FRAMES_PER_ROW) -> tuple[int, ...]:
@@ -89,3 +94,19 @@ def extract_frames(video: Path, indices: tuple[int, ...], size: tuple[int, int],
     if len(numbered) != len(indices):
         raise RuntimeError(f"{video}: ffmpeg wrote {len(numbered)} frames for {len(indices)} indices")
     return [path.rename(out_dir / f"{index}.jpg") for path, index in zip(numbered, indices, strict=True)]
+
+
+def _load(path: str) -> Image.Image:
+    with Image.open(path) as image:
+        return image.convert("RGB")
+
+
+def load_rows(rows: list[list[str]], workers: int = LOAD_WORKERS) -> list[list[Image.Image]]:
+    """Each row's frames decoded to RGB, rows and frames in their given order."""
+    with ThreadPoolExecutor(workers) as pool:
+        flat = list(pool.map(_load, [path for row in rows for path in row]))
+    loaded, start = [], 0
+    for row in rows:
+        loaded.append(flat[start : start + len(row)])
+        start += len(row)
+    return loaded

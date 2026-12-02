@@ -1,6 +1,7 @@
 import pytest
+from PIL import Image
 
-from hoops.frames import FRAMES_PER_ROW, MAX_PIXELS, PATCH_PIXELS, fit_size, sample_indices
+from hoops.frames import FRAMES_PER_ROW, MAX_PIXELS, PATCH_PIXELS, fit_size, load_rows, sample_indices
 
 BARD_CLIP_FRAMES = 555
 
@@ -37,3 +38,17 @@ def test_fit_size_stays_in_budget_on_patch_grid(width, height):
 
 def test_fit_size_never_upscales():
     assert fit_size(320, 192) == (320, 192)
+
+
+def test_load_rows_keeps_row_and_frame_order(tmp_path):
+    shades = [[10, 20], [30], [40, 50, 60]]
+    rows = []
+    for r, row_shades in enumerate(shades):
+        paths = []
+        for f, shade in enumerate(row_shades):
+            path = tmp_path / f"{r}_{f}.png"
+            Image.new("L", (4, 4), shade).save(path)
+            paths.append(str(path))
+        rows.append(paths)
+    loaded = load_rows(rows, workers=4)
+    assert [[image.getpixel((0, 0)) for image in row] for row in loaded] == [[(s, s, s) for s in r] for r in shades]

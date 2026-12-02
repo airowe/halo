@@ -1,4 +1,5 @@
-"""Score a model, with or without a LoRA adapter, on built BARD rows with vLLM: greedy, thinking off.
+"""Score a model, with or without a LoRA adapter, on built BARD rows with vLLM: greedy, thinking off, each answer held
+to its task's ``answer_regex`` so neither model loses points on format (``--free`` lifts it, to report beside).
 
     python -m hoops.eval --model Qwen/Qwen3.5-9B --rows /mnt/halo/bard/rows/eval.jsonl --out results/qwen3.5-9b.json
     python -m hoops.eval --model Qwen/Qwen3.5-9B --adapter /mnt/halo/checkpoints/run --rows ... --out ...
@@ -14,28 +15,35 @@ from pathlib import Path
 from PIL import Image
 from vllm import LLM, SamplingParams
 from vllm.lora.request import LoRARequest
+from vllm.sampling_params import StructuredOutputsParams
 
-from hoops.frames import FRAMES_PER_ROW, MAX_PIXELS
+from hoops.frames import FRAMES_PER_ROW, MAX_PIXELS, load_rows
 from hoops.scoring import evaluate
+from hoops.tasks import TASKS_BY_NAME
 
 logger = logging.getLogger(__name__)
 
 MAX_MODEL_LEN = 8192
 MAX_ANSWER_TOKENS = 32
 MAX_LORA_RANK = 64
+# Rows per vLLM call: a row's 8 decoded frames hold about 6 MB, so the whole eval set at once would hold ~29 GB.
+CHUNK_ROWS = 512
 
 
-def _conversation(row: dict) -> list[dict]:
+def _conversation(row: dict, frames: list[Image.Image]) -> list[dict]:
     """The row's user turn, its placeholders filled with its frames in order; the answer turn dropped."""
-    frames = iter(row["images"])
+    frame = iter(frames)
     user = json.loads(row["messages"])[0]
     content = [
-        {"type": "image_pil", "image_pil": Image.open(next(frames)).convert("RGB")}
-        if part["type"] == "image"
-        else part
+        {"type": "image_pil", "image_pil": next(frame)} if part["type"] == "image" else part
         for part in user["content"]
     ]
     return [{"role": "user", "content": content}]
+
+
+def _sampling(task: str, *, free: bool) -> SamplingParams:
+    regex = None if free else StructuredOutputsParams(regex=TASKS_BY_NAME[task].answer_regex)
+    return SamplingParams(temperature=0.0, max_tokens=MAX_ANSWER_TOKENS, structured_outputs=regex)
 
 
 def main() -> None:
@@ -47,8 +55,9 @@ def main() -> None:
     parser.add_argument("--tasks", nargs="+", help="score only these tasks")
     parser.add_argument("--limit", type=int, help="first N rows, for a quick check")
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--free", action="store_true", help="decode without the answer patterns")
     args = parser.parse_args()
-    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
 
     rows = [json.loads(line) for line in args.rows.read_text().splitlines()]
     rows = [row for row in rows if not args.tasks or row["task"] in args.tasks][: args.limit]
@@ -61,20 +70,28 @@ def main() -> None:
         max_lora_rank=MAX_LORA_RANK,
         seed=args.seed,
     )
+    logger.info("engine ready")
     lora = LoRARequest("adapter", 1, str(args.adapter)) if args.adapter else None
-    outputs = llm.chat(
-        [_conversation(row) for row in rows],
-        SamplingParams(temperature=0.0, max_tokens=MAX_ANSWER_TOKENS),
-        chat_template_kwargs={"enable_thinking": False},
-        lora_request=lora,
-    )
-    texts = [output.outputs[0].text for output in outputs]
+    texts = []
+    for start in range(0, len(rows), CHUNK_ROWS):
+        chunk = rows[start : start + CHUNK_ROWS]
+        frames = load_rows([row["images"] for row in chunk])
+        outputs = llm.chat(
+            [_conversation(row, row_frames) for row, row_frames in zip(chunk, frames, strict=True)],
+            [_sampling(row["task"], free=args.free) for row in chunk],
+            chat_template_kwargs={"enable_thinking": False},
+            lora_request=lora,
+            use_tqdm=False,
+        )
+        texts.extend(output.outputs[0].text for output in outputs)
+        logger.info("%d / %d rows generated", len(texts), len(rows))
 
     report = {
         "model": args.model,
         "adapter": str(args.adapter) if args.adapter else None,
         "rows": str(args.rows),
         "seed": args.seed,
+        "decoding": "free" if args.free else "answer_regex",
         "tasks": evaluate(rows, texts),
     }
     args.out.parent.mkdir(parents=True, exist_ok=True)
@@ -86,6 +103,7 @@ def main() -> None:
             )
             handle.write("\n")
     logger.info("%s", json.dumps(report["tasks"], indent=2))
+    logger.info("report and outputs written")
 
 
 if __name__ == "__main__":

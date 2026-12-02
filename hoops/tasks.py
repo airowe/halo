@@ -27,6 +27,8 @@ EVENT_LETTERS = {
     "Steal": ("G", "steal"),
     "Block": ("H", "block"),
 }
+# BARD's jersey colours, most frequent first.
+JERSEY_COLOURS = ("white", "blue", "black", "red", "purple", "green", "gray", "orange")
 # Violation (28 clips in all, 10 in the eval games) is too rare to score, so its clips ask no event or actor question.
 
 
@@ -36,6 +38,7 @@ class Task:
     prompt: Callable[[Clip], str]
     label: Callable[[Clip], str | None]
     parse: Callable[[str], str | None]
+    answer_regex: str
     classes: tuple[str, ...]
     multilabel: bool = False
     stratum: Callable[[Clip], str | None] = lambda clip: None
@@ -82,6 +85,7 @@ EVENT = Task(
     ),
     label=_event_label,
     parse=_letters("A-H"),
+    answer_regex="[A-H](,[A-H])*",
     classes=tuple(letter for letter, _ in EVENT_LETTERS.values()),
     multilabel=True,
 )
@@ -116,6 +120,7 @@ RESULT = Task(
     ),
     label=_result_label,
     parse=_one_letter("MX"),
+    answer_regex="[MX]",
     classes=("M", "X"),
     stratum=_result_stratum,
 )
@@ -138,10 +143,12 @@ ACTOR = Task(
     name="actor",
     prompt=lambda clip: (
         f"{FRAMES_INTRO} One player makes a {EVENT_LETTERS[clip.actions[0].action][1]} in this clip. Give that "
-        "player's jersey number and jersey colour as '<number> <colour>', for example '23 white', and nothing else."
+        "player's jersey number and jersey colour as '<number> <colour>', for example '23 white', with the colour "
+        f"one of {', '.join(JERSEY_COLOURS)}, and nothing else."
     ),
     label=_actor_label,
     parse=_actor_parse,
+    answer_regex=rf"\d{{1,2}} ({'|'.join(JERSEY_COLOURS)})",
     classes=(),
 )
 

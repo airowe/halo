@@ -1,3 +1,5 @@
+import re
+
 import pytest
 
 from hoops.bard import Action, Clip
@@ -5,6 +7,7 @@ from hoops.tasks import (
     ACTOR,
     CONTEST_DEFINITION,
     EVENT,
+    JERSEY_COLOURS,
     RESULT,
     TASKS,
     TEACHER_QUESTIONS,
@@ -166,3 +169,33 @@ def test_contest_question_quotes_the_definition_verbatim():
         "contested = a defender is holding a hand up with a real chance to disrupt or change the shot; otherwise open."
     )
     assert CONTEST_DEFINITION in TEACHER_QUESTIONS["contest"].text
+
+
+LABELLED_CLIPS = [
+    (MISSED_THREE, REBOUND),
+    (MADE_TWO,),
+    (MADE_TWO, FREE_THROW, FREE_THROW),
+    (REBOUND,),
+    (MISSED_THREE,),
+    (_action("Steal", player="0", color="purple"), _action("Turnover", player="12", color="orange")),
+]
+
+
+@pytest.mark.parametrize("task", TASKS, ids=lambda task: task.name)
+def test_every_gold_label_matches_its_answer_pattern(task):
+    labels = [label for actions in LABELLED_CLIPS if (label := task.label(_clip(*actions))) is not None]
+    assert labels
+    assert all(re.fullmatch(task.answer_regex, label) for label in labels)
+
+
+@pytest.mark.parametrize(
+    ("task", "text"),
+    [(EVENT, "I"), (EVENT, "A, B"), (EVENT, "B,A,"), (RESULT, "made"), (ACTOR, "23 teal"), (ACTOR, "#23 white")],
+)
+def test_answer_pattern_refuses_off_format_text(task, text):
+    assert re.fullmatch(task.answer_regex, text) is None
+
+
+def test_actor_prompt_lists_every_colour():
+    prompt = ACTOR.prompt(_clip(MADE_TWO))
+    assert all(colour in prompt for colour in JERSEY_COLOURS)
