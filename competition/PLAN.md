@@ -55,10 +55,12 @@ zero-shot. They train nothing until Adam's blind gold set (held-out games only) 
 | `hoops/rows.py`, `hoops/build_rows.py` | Halo rows (frame paths) and public references (clip + frame indices) |
 | `hoops/scoring.py`, `hoops/eval.py` | per task: exact match, per-class and balanced accuracy, unparsed rate; vLLM, greedy, thinking off |
 | `hoops/teacher.py` | NVIDIA model on shot clips, resumable |
-| `hoops/modal_app.py` | build (CPU), train (Halo `hopper-1.3.0`), score (Halo `vllm-0.32.0-1.3.0`), teacher |
+| `hoops/modal_app.py` | build (CPU), train (Halo `blackwell-1.3.0` on a B200, or `hopper-1.3.0` on an H100), score (Halo `vllm-0.32.0-1.3.0`), teacher |
 | `examples/sft/qwen3_5/qwen3.5-bard-lora.yaml` | the Halo recipe |
 
-Halo on Modal is the image's 1.3.0, whose `halo/`, `pyproject.toml` and `uv.lock` are identical to `base_commit`.
+Training on Modal runs this checkout's `halo/`, mounted at `/opt/halo` beside the image's own 1.3.0 copy; the job stops if
+`halo` imports from anywhere else. `base_commit` is Halo's `competition` at db5cca3f, merged Dec 2. Its `pyproject.toml`
+and `uv.lock` are still the image's.
 
 ## Design review (Dec 1)
 
@@ -90,24 +92,33 @@ Rejected: an ordered `plays` answer as the run 1 headline (more parsing and scor
 run 1), retraining on all 51 games for the shipped model (the shipped model would never be checked on dev), and 16
 frames at 576x320 (jersey digits are about 10 px at 672x384 already).
 
-## Smoke test (Dec 1, 20 steps, batch 4 x accumulation 4, 1,052 rows from 2 train games)
+## Smoke test (Dec 2, 20 steps, batch 4 x accumulation 4, 1,052 rows from 2 train games)
 
-**Training runs on B200, not H100** (Adam approved, Dec 1; manifest `run.hardware: B200`; reported as
-[whitecircle/halo#309](https://github.com/whitecircle/halo/issues/309)). On Hopper, fla 0.6 refuses Qwen3.5's gated delta-rule backward under the images'
-Triton 3.6 ("Triton >= 3.4.0 and < 3.7.1 on Hopper GPUs produces incorrect results"). Both models failed at step 0 on
-H100. `train` now uses `halo:blackwell-1.3.0` on a B200: the same Halo release, no dependency change. Scoring and the
-teacher stay on H100.
+Both models train on both GPUs. On Dec 1 neither trained on an H100: fla 0.6 refuses Qwen3.5's gated delta-rule backward
+under the images' Triton 3.6 ([whitecircle/halo#309](https://github.com/whitecircle/halo/issues/309)). Halo's fix runs
+that one kernel in torch, and the merge above brings it in. **B200 stays the training GPU** (Adam approved, Dec 1;
+manifest `run.hardware: B200`). Same rows, seed and recipe for all four runs, one run each, no tilelang:
 
-| | Qwen3.5-4B | Qwen3.5-9B |
-|---|---|---|
-| Loss, step 1 → 5 → 20 | 2.02 → 0.49 → 0.28 | 1.14 → 0.44 → 0.24 |
-| Token accuracy, step 1 → 20 | 0.72 → 0.90 | 0.73 → 0.91 |
-| Seconds per step (16 rows) | 7.1 | 10.8 |
-| Trainable (LoRA r 32 incl. linear attention) | 61M (1.3%) | 80M (0.85%) |
+| | 4B, H100 | 4B, B200 | 9B, H100 | 9B, B200 |
+|---|---|---|---|---|
+| Loss, step 1 → 5 → 20 | 2.023 → 0.492 → 0.275 | 2.017 → 0.490 → 0.274 | 1.129 → 0.434 → 0.236 | 1.135 → 0.440 → 0.238 |
+| Token accuracy, step 1 → 20 | 0.72 → 0.90 | 0.72 → 0.90 | 0.73 → 0.94 | 0.73 → 0.92 |
+| Seconds per step (16 rows), mean of steps 3 to 20 | 4.51 | 2.04 | 5.71 | 2.85 |
+| Peak allocated, GB | 23.0 | 23.0 | 33.1 | 33.1 |
+| One epoch, 1,520 steps | 1.9 h | 0.9 h | 2.4 h | 1.2 h |
+| GPU price of that epoch | $8.17 | $6.45 | $10.35 | $9.01 |
 
-All 60 games are built: 24,419 train rows, 2,564 dev and 4,730 eval. Rows are about 2,110 tokens each (8 frames x 252 +
-prompt), uniform. `hoops/check_lengths.py` has counted every one; the longest is 2,125 tokens against `max_length` 4096.
-Projection for one epoch of the run 1 mix (~24k rows, ~1,500 steps): 9B about 4.5 B200-hours, 4B about 3.
+The epoch is 24,319 rows: Halo holds the first 100 of the 24,419 out as a test split. Prices are Modal's on Dec 2, $4.29 an
+hour for an H100 and $7.49 for a B200, and leave out CPU, memory, startup, saves and row preparation. The Dec 1 projection
+of 4.5 B200-hours for the 9B was wrong: it averaged the one-time kernel compile at step 1 into every step.
+
+**Prepare the rows before renting the GPU.** Halo opens every row's images before step 1. On the full train file one H100 had
+done 11,956 of 24,419 rows after 24 minutes, so about 49 minutes of idle GPU, and the job was stopped. Halo can train from
+rows prepared ahead of time (`scripts/before_training/`); do that on CPU before the first full run.
+
+LoRA r 32, linear attention included, trains 61M parameters on the 4B (1.3%) and 80M on the 9B (0.85%). All 60 games are
+built: 24,419 train rows, 2,564 dev and 4,730 eval, about 2,110 tokens each (8 frames x 252 + prompt).
+`hoops/check_lengths.py` has counted every one; the longest is 2,125 tokens against `max_length` 4096.
 
 ## Baselines (zero-shot, the 9 eval games, greedy, thinking off, seed 0)
 
@@ -218,17 +229,16 @@ The three eval teams hold 193 of the 1,312 eval actor rows. The last two rows ar
 
 ## Writeup notes
 
-- **Retraining needs Blackwell.** Qwen3.5's LoRA SFT fails at step 0 on H100 under Halo 1.3.0: fla refuses the
-  gated delta-rule backward under the images' Triton 3.6
-  ([whitecircle/halo#309](https://github.com/whitecircle/halo/issues/309)). Retrain on a B200 or B300 with
-  `halo:blackwell-1.3.0`. Scoring (vLLM) runs on either.
+- **Retraining runs on either GPU type.** Qwen3.5's LoRA SFT needs the merged `halo/` to train on an H100: the 1.3.0
+  image's own copy fails at step 0 ([whitecircle/halo#309](https://github.com/whitecircle/halo/issues/309)). The H100 has run
+  20 steps, never a full epoch.
 - Print the "a rebound is listed, so it missed" rule (90.8% on single field goals) beside the made/missed score, and
   the label co-occurrence (Rebound ⇒ a missed shot 97.7%) beside the event score.
 
 ## Open items for Adam
 
-- Ask the organizers (Discord or halo@whitecircle.ai) whether B200-only training is fine for a Qwen3.5 ft-hf entry,
-  since a Hopper retrain hits #309. Draft in the session notes folder.
+- Sync the public fork's `competition` branch: it is still at e4048dd7, so it does not hold `base_commit` db5cca3f.
+- Post the reply to whitecircle/halo#309 (draft in the session notes folder).
 
 
 - Label the gold set: 200 pre-registered eval-game field goals (`hoops/gold_clips.json`) on a private labeling

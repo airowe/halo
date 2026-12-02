@@ -17,6 +17,7 @@ from vllm import LLM, SamplingParams
 from vllm.lora.request import LoRARequest
 from vllm.sampling_params import StructuredOutputsParams
 
+from hoops.chat import prefill_answer
 from hoops.frames import FRAMES_PER_ROW, MAX_PIXELS, load_rows
 from hoops.scoring import evaluate
 from hoops.tasks import TASKS_BY_NAME
@@ -56,6 +57,19 @@ def main() -> None:
     parser.add_argument("--limit", type=int, help="first N rows, for a quick check")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--free", action="store_true", help="decode without the answer patterns")
+    parser.add_argument(
+        "--answer-prefix",
+        default="",
+        help="text after the generation prompt, for a model that opens each answer with a channel header: the answer "
+        "pattern would otherwise hold the header itself (Muse Glimmer: ' to=user<|message|>')",
+    )
+    parser.add_argument(
+        "--processor-kwargs",
+        type=json.loads,
+        default={"max_pixels": MAX_PIXELS},
+        help="JSON image-processor settings; the engine reserves memory for the largest image they allow "
+        "(Muse Glimmer takes none: '{}')",
+    )
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
 
@@ -65,12 +79,13 @@ def main() -> None:
         model=args.model,
         max_model_len=MAX_MODEL_LEN,
         limit_mm_per_prompt={"image": FRAMES_PER_ROW},
-        mm_processor_kwargs={"max_pixels": MAX_PIXELS},
+        mm_processor_kwargs=args.processor_kwargs,
         enable_lora=args.adapter is not None,
         max_lora_rank=MAX_LORA_RANK,
         seed=args.seed,
     )
     logger.info("engine ready")
+    chat_template = prefill_answer(llm.get_tokenizer().get_chat_template(), args.answer_prefix)
     lora = LoRARequest("adapter", 1, str(args.adapter)) if args.adapter else None
     texts = []
     for start in range(0, len(rows), CHUNK_ROWS):
@@ -79,6 +94,7 @@ def main() -> None:
         outputs = llm.chat(
             [_conversation(row, row_frames) for row, row_frames in zip(chunk, frames, strict=True)],
             [_sampling(row["task"], free=args.free) for row in chunk],
+            chat_template=chat_template,
             chat_template_kwargs={"enable_thinking": False},
             lora_request=lora,
             use_tqdm=False,
@@ -92,6 +108,7 @@ def main() -> None:
         "rows": str(args.rows),
         "seed": args.seed,
         "decoding": "free" if args.free else "answer_regex",
+        "answer_prefix": args.answer_prefix,
         "tasks": evaluate(rows, texts),
     }
     args.out.parent.mkdir(parents=True, exist_ok=True)

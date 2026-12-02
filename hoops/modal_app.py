@@ -21,6 +21,7 @@ from hoops.bard import load_split
 
 REPO = Path(__file__).resolve().parent.parent
 RECIPE = "examples/sft/qwen3_5/qwen3.5-bard-lora.yaml"
+TRAIN_ROWS = "bard/rows/train.jsonl"
 HALO_IMAGE = "public.ecr.aws/whitecircle/halo:blackwell-1.3.0"
 HALO_HOPPER_IMAGE = "public.ecr.aws/whitecircle/halo:hopper-1.3.0"
 # This checkout's Halo, beside the image's own 1.3.0 copy in /workspace rather than over it, so no stale file mixes in.
@@ -180,8 +181,15 @@ def check_all_lengths(shards: int = 12) -> None:
     list(check_lengths.map(range(shards), kwargs={"shards": shards}))
 
 
-def _train(model: str, run: str, max_steps: int) -> None:
+def _train(model: str, run: str, max_steps: int, rows: str) -> None:
     volume.reload()
+    # Halo overrides no list field on the command line, so a run on other rows gets its own copy of the recipe.
+    recipe = ROOT / "logs" / "train" / f"{run}.yaml"
+    recipe.parent.mkdir(parents=True, exist_ok=True)
+    text = Path(HALO_ROOT, RECIPE).read_text()
+    if text.count(f"{ROOT}/{TRAIN_ROWS}") != 1:
+        raise RuntimeError(f"{RECIPE} does not name {ROOT}/{TRAIN_ROWS} once")
+    recipe.write_text(text.replace(f"{ROOT}/{TRAIN_ROWS}", f"{ROOT}/{rows}"))
     # The image installs its own Halo in /workspace; a run on that copy would train without this checkout's changes.
     located = subprocess.run(
         ["python", "-c", "import halo.cli; print(halo.cli.__file__)"], check=True, capture_output=True, text=True
@@ -189,26 +197,33 @@ def _train(model: str, run: str, max_steps: int) -> None:
     if located != f"{HALO_ROOT}/halo/cli.py":
         raise RuntimeError(f"halo imports from {located}, not from {HALO_ROOT}")
     command = [
-        "halo", "launch", "sft", f"{HALO_ROOT}/{RECIPE}", "-n", "1", "--enable_efficiency_metrics=true",
+        "halo", "launch", "sft", str(recipe), "-n", "1", "--enable_efficiency_metrics=true",
         f"--model_name_or_path={model}", f"--output_dir={ROOT}/checkpoints/{run}", f"--max_steps={max_steps}",
     ]  # fmt: skip
     _run(command, ROOT / "logs" / "train" / f"{run}.log")
 
 
 @app.function(image=halo_image, gpu="B200", volumes={ROOT: volume}, secrets=[hf_secret], timeout=6 * 3600)
-def train(model: str, run: str, max_steps: int = -1) -> None:
-    _train(model, run, max_steps)
+def train(model: str, run: str, max_steps: int = -1, rows: str = TRAIN_ROWS) -> None:
+    _train(model, run, max_steps, rows)
 
 
 @app.function(image=halo_hopper_image, gpu="H100", volumes={ROOT: volume}, secrets=[hf_secret], timeout=6 * 3600)
-def train_h100(model: str, run: str, max_steps: int = -1) -> None:
+def train_h100(model: str, run: str, max_steps: int = -1, rows: str = TRAIN_ROWS) -> None:
     """Runs fla's gated delta-rule backward in torch (halo/kernels/gated_delta_backward.py)."""
-    _train(model, run, max_steps)
+    _train(model, run, max_steps, rows)
 
 
 @app.function(image=vllm_image, gpu="H100", volumes={ROOT: volume}, secrets=[hf_secret], timeout=3 * 3600)
 def score(
-    model: str, name: str, adapter: str = "", rows: str = "bard/rows/eval.jsonl", limit: int = 0, free: bool = False
+    model: str,
+    name: str,
+    adapter: str = "",
+    rows: str = "bard/rows/eval.jsonl",
+    limit: int = 0,
+    free: bool = False,
+    answer_prefix: str = "",
+    processor_kwargs: str = "",
 ) -> None:
     volume.reload()
     command = [
@@ -221,6 +236,10 @@ def score(
         command += ["--limit", str(limit)]
     if free:
         command.append("--free")
+    if answer_prefix:
+        command.append(f"--answer-prefix={answer_prefix}")
+    if processor_kwargs:
+        command.append(f"--processor-kwargs={processor_kwargs}")
     _run(command, ROOT / "logs" / "score" / f"{name}.log")
 
 

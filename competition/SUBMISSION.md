@@ -30,8 +30,8 @@ count, model, sequence length, batch size, seed, repeats. Then one line per meas
 
 <!-- GPUs it needs, the GPU type you measured on, and how many minutes it takes. -->
 
-Training runs on one B200 with the public `halo:blackwell-1.3.0` image. Qwen3.5 cannot train on Hopper under
-Halo 1.3.0: fla refuses the gated delta-rule backward under the images' Triton 3.6.
+Training runs on one B200 with the public `halo:blackwell-1.3.0` image and this repository's `halo/`. It also starts on one
+H100 with `halo:hopper-1.3.0`, through Halo's torch backward for linear attention (whitecircle/halo#309).
 
 ## What it builds on
 
@@ -41,7 +41,7 @@ Halo 1.3.0: fla refuses the gated delta-rule backward under the images' Triton 3
 
 <!-- Where it does not help, what it costs, what you did not test. -->
 
-- Not trained or tested on Hopper: Halo 1.3.0's Hopper image cannot run Qwen3.5's linear-attention backward.
+- On an H100 we ran only a 20-step check, not a full training run.
 
 ## Acknowledgment
 
