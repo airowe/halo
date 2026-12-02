@@ -1,6 +1,7 @@
 """Modal jobs for the BARD entry: build rows on CPU, train with Halo on one B200, score with vLLM on one H100.
 
     modal run hoops/modal_app.py::build --games bkn-vs-det-0022400861 --limit 30
+    modal run hoops/modal_app.py::prepare
     modal run hoops/modal_app.py::train --model Qwen/Qwen3.5-4B --run smoke-4b --max-steps 20
     modal run hoops/modal_app.py::train_h100 --model Qwen/Qwen3.5-4B --run smoke-4b-h100 --max-steps 20
     modal run hoops/modal_app.py::score --model Qwen/Qwen3.5-4B --adapter smoke-4b --name smoke-4b --limit 64
@@ -10,6 +11,7 @@ Everything lives on the Modal Volume ``halo-hoops`` at /mnt/halo: BARD clips and
 under ``checkpoints/``, eval reports under ``results/``. Each job prints its wall time for the GPU-hours ledger.
 """
 
+import os
 import subprocess
 import sys
 import time
@@ -30,6 +32,8 @@ HALO_DIRS = ("halo", "scripts", "jinja-templates", "launcher-configs")
 VLLM_IMAGE = "public.ecr.aws/whitecircle/halo:vllm-0.32.0-1.3.0"
 TEACHER_IMAGE = "nvcr.io/nvidia/nemo-automodel:26.06.00"
 ROOT = Path("/mnt/halo")
+# One worker count for the CPU job and the training run, which reads the shards the CPU job wrote.
+ROW_WORKERS = 48
 # The package ships its data files (split.json); add_local_python_source copies .py files only.
 HOOPS_IGNORE = ["tests", "**/__pycache__"]
 CACHE_ENV = {"HF_HOME": "/mnt/halo/hf", "HF_DATASETS_CACHE": "/mnt/halo/hf/datasets", "TMPDIR": "/mnt/halo/tmp"}
@@ -48,7 +52,12 @@ build_image = (
 
 def _halo_image(tag: str) -> modal.Image:
     """``tag`` running this checkout's ``halo/``: first on PYTHONPATH, and the cwd of every ``python -m``."""
-    env = {**CACHE_ENV, "PYTHONPATH": HALO_ROOT, "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True"}
+    env = {
+        **CACHE_ENV,
+        "PYTHONPATH": HALO_ROOT,
+        "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True",
+        "HALO_DATASET_NUM_PROC": str(ROW_WORKERS),
+    }
     image = modal.Image.from_registry(tag).entrypoint([]).env(env).workdir(HALO_ROOT)
     for name in HALO_DIRS:
         image = image.add_local_dir(REPO / name, f"{HALO_ROOT}/{name}", ignore=["**/__pycache__"])
@@ -181,15 +190,37 @@ def check_all_lengths(shards: int = 12) -> None:
     list(check_lengths.map(range(shards), kwargs={"shards": shards}))
 
 
-def _train(model: str, run: str, max_steps: int, rows: str) -> None:
-    volume.reload()
-    # Halo overrides no list field on the command line, so a run on other rows gets its own copy of the recipe.
-    recipe = ROOT / "logs" / "train" / f"{run}.yaml"
+def _recipe_on(rows: str, recipe: Path) -> Path:
+    """Halo overrides no list field on the command line, so a run on other rows gets its own copy of the recipe."""
     recipe.parent.mkdir(parents=True, exist_ok=True)
     text = Path(HALO_ROOT, RECIPE).read_text()
     if text.count(f"{ROOT}/{TRAIN_ROWS}") != 1:
         raise RuntimeError(f"{RECIPE} does not name {ROOT}/{TRAIN_ROWS} once")
     recipe.write_text(text.replace(f"{ROOT}/{TRAIN_ROWS}", f"{ROOT}/{rows}"))
+    return recipe
+
+
+# Each worker holds its whole share of the frames until it ends (datasets writes every 1,000 rows), about 7 GB for 509.
+@app.function(
+    image=halo_image,
+    volumes={ROOT: volume},
+    secrets=[hf_secret],
+    cpu=ROW_WORKERS,
+    memory=320 * 1024,
+    timeout=3 * 3600,
+)
+def prepare(rows: str = TRAIN_ROWS, workers: int = ROW_WORKERS) -> None:
+    """Decode the rows' frames into Halo's dataset cache before a GPU is rented; run it before ``train``."""
+    volume.reload()
+    os.environ["HALO_DATASET_NUM_PROC"] = str(workers)
+    name = Path(rows).stem
+    recipe = _recipe_on(rows, ROOT / "logs" / "prepare" / f"{name}.yaml")
+    _run(["python", "-m", "hoops.prepare_rows", "--recipe", str(recipe)], ROOT / "logs" / "prepare" / f"{name}.log")
+
+
+def _train(model: str, run: str, max_steps: int, rows: str) -> None:
+    volume.reload()
+    recipe = _recipe_on(rows, ROOT / "logs" / "train" / f"{run}.yaml")
     # The image installs its own Halo in /workspace; a run on that copy would train without this checkout's changes.
     located = subprocess.run(
         ["python", "-c", "import halo.cli; print(halo.cli.__file__)"], check=True, capture_output=True, text=True
@@ -203,7 +234,15 @@ def _train(model: str, run: str, max_steps: int, rows: str) -> None:
     _run(command, ROOT / "logs" / "train" / f"{run}.log")
 
 
-@app.function(image=halo_image, gpu="B200", volumes={ROOT: volume}, secrets=[hf_secret], timeout=6 * 3600)
+@app.function(
+    image=halo_image,
+    gpu="B200",
+    volumes={ROOT: volume},
+    secrets=[hf_secret],
+    cpu=16,
+    memory=64 * 1024,
+    timeout=6 * 3600,
+)
 def train(model: str, run: str, max_steps: int = -1, rows: str = TRAIN_ROWS) -> None:
     _train(model, run, max_steps, rows)
 
