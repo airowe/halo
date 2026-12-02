@@ -142,6 +142,23 @@ Where the 9B's first baseline time went: frames were read from the volume one JP
 min for the eval set) before any generation; generation itself took under 5 min. Frames now load on 32 threads in
 512-row chunks, and the 4B forced-format run took 7.6 min end to end.
 
+## Muse Glimmer 30B against the 9B (Dec 2, untrained, the 5 dev games)
+
+Would a second model be worth training? Meta's Muse Glimmer 30B reads images, is Apache 2.0 and has its own track. Both
+models answered the same 2,564 rows, greedy, forced format, seed 0, with no reasoning before the answer. The bar was a clear
+win on result and actor. It did not win either, so it is not trained.
+
+| Task (rows) | Metric | Qwen3.5-9B | Muse Glimmer 30B |
+|---|---|---|---|
+| event (1,179) | balanced | 0.606 | 0.569 |
+| event (1,179) | every tag right | 0.088 | 0.119 |
+| result (700) | balanced | 0.732 | 0.523 |
+| result (700) | exact | 0.721 | 0.504 |
+| actor (685) | number + colour exact | 0.247 | 0.247 |
+
+Glimmer answers "missed" on 683 of 700 shots. It is built to reason first, so it may do better with reasoning on; that was
+not tested. Its prompt states the day's date, which its template adds.
+
 ## General-skills guard (base models, greedy, thinking off, seed 0)
 
 The fixed items an adapter is compared on: 500 MMLU-Pro, 500 MMStar, all 541 IFEval prompts (`hoops/guard.py`).
@@ -225,7 +242,12 @@ The three eval teams hold 193 of the 1,312 eval actor rows. The last two rows ar
 | Dec 2 | baseline 9B, forced format (serial frame reads) | H100 | 23.4 | 15.7 min of it reading frames |
 | Dec 2 | baseline 4B, forced format (parallel frame reads) | H100 | 7.6 | |
 | Dec 2 | guard, base 9B and 4B | H100 | 4.1 + 3.2 | |
-| | **total** | | **2.8 h** | frame builds, length check and gold encodes ran on CPU |
+| Dec 2 | smoke 4B on the full row file, stopped before step 1 | H100 | about 25 | Halo was opening every row's images |
+| Dec 2 | smoke 4B, 9B, 20 steps, merged Halo | H100 | 5.4 + 3.5 | |
+| Dec 2 | smoke 4B, 9B, 20 steps, merged Halo | B200 | 2.2 + 2.3 | |
+| Dec 2 | Muse Glimmer probes (one failed at start) | H100 | 0.6 + 6.0 | |
+| Dec 2 | base 9B and Muse Glimmer, dev games | H100 | 26.9 + 31.6 | mostly first-time frame reads |
+| | **total** | | **4.6 h** | frame builds, length check and gold encodes ran on CPU |
 
 ## Writeup notes
 
