@@ -1,7 +1,16 @@
 import pytest
 
 from hoops.bard import Action, Clip
-from hoops.tasks import ACTOR, EVENT, RESULT, TASKS, TEACHER_QUESTIONS, chat_messages, single_field_goal
+from hoops.tasks import (
+    ACTOR,
+    CONTEST_DEFINITION,
+    EVENT,
+    RESULT,
+    TASKS,
+    TEACHER_QUESTIONS,
+    chat_messages,
+    single_field_goal,
+)
 
 GAME = "bkn-vs-det-0022400861"
 
@@ -150,3 +159,10 @@ def test_result_stratum_separates_misses_a_rebound_gives_away(actions, stratum):
 
 def test_tasks_without_strata_return_none():
     assert EVENT.stratum(_clip(MADE_TWO)) is None
+
+
+def test_contest_question_quotes_the_definition_verbatim():
+    assert CONTEST_DEFINITION == (
+        "contested = a defender is holding a hand up with a real chance to disrupt or change the shot; otherwise open."
+    )
+    assert CONTEST_DEFINITION in TEACHER_QUESTIONS["contest"].text

@@ -12,6 +12,10 @@ from hoops.bard import Clip
 from hoops.frames import FRAMES_PER_ROW
 
 FRAMES_INTRO = f"These are {FRAMES_PER_ROW} frames, in order, from one basketball broadcast clip."
+# Adam's definition (2026-11-25), quoted verbatim wherever a contest label is asked for: teacher, gold page, training.
+CONTEST_DEFINITION = (
+    "contested = a defender is holding a hand up with a real chance to disrupt or change the shot; otherwise open."
+)
 FIELD_GOALS = frozenset({"2PT Shot", "3PT Shot"})
 EVENT_LETTERS = {
     "2PT Shot": ("A", "2-point shot"),
@@ -169,9 +173,8 @@ TEACHER_QUESTIONS = {
     "contest": TeacherQuestion(
         name="contest",
         text=(
-            "Watch the field-goal attempt in this clip. At the release, was the shot contested or open? Answer C "
-            "if a defender was within arm's length of the shooter with a hand up or closing out, or O if no "
-            "defender was. Answer with one letter."
+            "Watch the field-goal attempt in this clip. Was the shot contested or open? Definition: "
+            f"{CONTEST_DEFINITION} Answer C if contested or O if open. Answer with one letter."
         ),
         parse=_one_letter("CO"),
         classes=("C", "O"),

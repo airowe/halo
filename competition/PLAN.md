@@ -40,7 +40,7 @@ answers short questions about it. Qwen3.5-4B trains alongside; whichever holds u
 | result | clips with one field-goal attempt and no free throw | M / X | BARD |
 | actor | single-action clips | `<number> <colour>` | BARD |
 | catch | single-field-goal clips | A catch / B dribble | NVIDIA teacher, after a hand check |
-| contest | single-field-goal clips | C / O | NVIDIA teacher, after a hand check |
+| contest | single-field-goal clips | C / O | NVIDIA teacher, after a hand check; definition `CONTEST_DEFINITION` (Adam, 2026-11-25), quoted verbatim |
 
 The NVIDIA model was fine-tuned only on questions built from BARD's labels, so its catch and contest answers are
 zero-shot. They train nothing until Adam's blind gold set (held-out games only) says they are usable.
@@ -141,6 +141,5 @@ before these numbers are frozen as the bars.
 - B200 for training (about 1.6x an H100's hourly price on Modal; 9B steps are fast enough that an epoch is ~4.5 h).
   The alternative is installing tilelang into the Hopper image, which changes Halo's dependency stack.
 
-- Contest definition: the teacher's question uses a generic one; replace it with the 2026-11-25 definition.
 - Gold set (~200 held-out shot clips, blind) for catch/dribble and contest.
 - White Circle: is publishing clip references instead of frames acceptable; are open-weight teacher labels fine.
