@@ -166,11 +166,39 @@ eye from close-ups; nobody has checked those calls.
 
 Two things seen while judging:
 
-- **Some jersey colour labels are wrong.** Both Memphis shooters in `gsw-vs-mem-0022400366` (clips 32 and 37) wear red and
-  are labelled blue, and the Milwaukee shooter in `was-vs-mil-0022400382/314` wears green and is labelled white. The actor
-  task trains on and scores these colours, so check each team's label against a frame from each game.
+- **Some jersey colour labels are wrong.** Two of the 50 clips' games showed it; the check of all 60 games is the next
+  section.
 - **The scoreboard can give the result away.** The score on screen changes in some clips after a made shot, so a
   made/missed answer may come from reading it. Measure that before claiming the model sees the shot go in.
+
+## Jersey colour check (Dec 2): one game swapped, no label changed yet
+
+BARD gives each game two colours, one per team. One frame from each of the 60 games was compared by eye with the jersey
+numbers listed under each colour. Nobody has checked those calls, and one frame cannot show an error in a single clip.
+
+- **One swap, in training.** In `gsw-vs-mem-0022400366` the Warriors wear dark navy and are labelled red, and Memphis
+  wears red and is labelled blue. All 138 of its actor rows carry the wrong colour. The fix is to swap the two labels.
+- **No swap in the 5 dev or 9 eval games.**
+- **Debatable shades.** The label is on the right team, but another colour word fits as well or better:
+
+| Game | Split | Team | Label | Jersey in the frame | Actor rows |
+|---|---|---|---|---|---|
+| `was-vs-cha-0022400860` | eval | Charlotte | blue | purple | 58 |
+| `mem-vs-nop-0022400923` | eval | New Orleans | blue | purple or navy | 66 |
+| `gsw-vs-nyk-0022400885` | eval | Warriors | blue | near-black navy | 69 |
+| `nop-vs-ind-0022401216` | train | New Orleans | blue | purple or navy | 68 |
+| `min-vs-sas-0022401218` | train | Spurs | white | pale blue | 58 |
+| `min-vs-sas-0022401218` | train | Minnesota | green | black, green trim | 55 |
+| `cle-vs-bkn-0022401224` | train | Brooklyn | gray | black and gray | 75 |
+| `was-vs-mil-0022400382` | train | Washington | white | pale gray-blue | 74 |
+| `bos-vs-was-0022401217` | dev | Washington | gray | pale gray-blue | 59 |
+
+The three eval teams hold 193 of the 1,312 eval actor rows. The last two rows are the same jersey under two names.
+
+- **Single-action slips.** 36 of 23,523 actions carry a number seen at most twice under that colour and at least 8 times
+  under the other in the same game. Of those, 14 are train actor rows, 1 is a dev actor row and none is an eval actor
+  row. Both teams can share a number, so these are suspects. One is confirmed by eye: the Milwaukee shooter in
+  `was-vs-mil-0022400382/314` wears green and is labelled white.
 
 ## GPU-hours ledger
 
