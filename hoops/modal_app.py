@@ -53,6 +53,15 @@ vllm_image = (
     .run_commands(
         'ln -sf "$(command -v python3)" /usr/local/bin/python',
         "echo \"import sys; sys.path.append('/__modal/deps')\" >> /opt/vllm_patches/sitecustomize.py",
+        # The guard's IFEval checker. lm-eval goes in without dependencies: resolving its torch requirement replaces
+        # the image's torch+cu130 build. The rest install pinned to the image's own versions.
+        "python3 -m pip freeze | grep -vE '\\+|@ ' > /opt/image-constraints.txt",
+        "python3 -m pip install --no-deps lm-eval==0.4.13",
+        "python3 -m pip install -c /opt/image-constraints.txt evaluate jsonlines numexpr pybind11 pytablewriter"
+        " rouge-score sacrebleu scikit-learn sqlitedict tqdm-multiprocess zstandard dill word2number more_itertools"
+        " langdetect immutabledict nltk",
+        "python3 -c 'import torch, vllm; assert torch.__version__.startswith(\"2.13.0\"), torch.__version__'",
+        "python3 -c 'import lm_eval.tasks.ifeval.utils'",
     )
     .env(CACHE_ENV)
     .add_local_dir(REPO / "hoops", "/root/hoops", ignore=HOOPS_IGNORE)
@@ -95,6 +104,17 @@ def merge_rows() -> None:
     _run(["python", "-m", "hoops.build_rows", "merge", "--root", f"{ROOT}/bard"], ROOT / "logs" / "merge.log")
 
 
+@app.function(image=build_image, volumes={ROOT: volume}, cpu=8, timeout=3600)
+def gold_media(height: int, fps: int, crf: int, out: str = "gold/media", limit: int = 0) -> None:
+    """Re-encode the frozen gold clips for the labeling page; their games' rows must be built (it reads their videos)."""
+    volume.reload()
+    command = [
+        "python", "-m", "hoops.gold_media", "--root", f"{ROOT}/bard", "--out", f"{ROOT}/{out}",
+        "--height", str(height), "--fps", str(fps), "--crf", str(crf),
+    ]  # fmt: skip
+    _run([*command, *(["--limit", str(limit)] if limit else [])], ROOT / "logs" / "gold_media.log")
+
+
 @app.local_entrypoint()
 def build(games: str, limit: int = 0) -> None:
     """Space-separated games, or ``all``, ``train`` or ``eval`` for the frozen split's games."""
@@ -103,6 +123,19 @@ def build(games: str, limit: int = 0) -> None:
     chosen = sorted(named.get(games, games.split()))
     list(build_game.map(chosen, kwargs={"limit": limit or None}))
     merge_rows.remote()
+
+
+@app.function(image=halo_image, volumes={ROOT: volume}, secrets=[hf_secret], cpu=8, timeout=3600)
+def check_lengths(rows: str = "bard/rows/train.jsonl bard/rows/dev.jsonl", model: str = "") -> None:
+    """Fail if any row would pass the recipe's max_length once Halo expands its images; space-separated row files."""
+    volume.reload()
+    command = [
+        "python", "-m", "hoops.check_lengths", "--recipe", f"/opt/hoops/{RECIPE}",
+        "--rows", *(f"{ROOT}/{path}" for path in rows.split()),
+    ]  # fmt: skip
+    if model:
+        command += ["--model", model]
+    _run(command, ROOT / "logs" / "check_lengths.log")
 
 
 # B200: fla 0.6 refuses Qwen3.5's gated delta-rule backward on Hopper under the images' Triton 3.6.
@@ -117,7 +150,9 @@ def train(model: str, run: str, max_steps: int = -1) -> None:
 
 
 @app.function(image=vllm_image, gpu="H100", volumes={ROOT: volume}, secrets=[hf_secret], timeout=3 * 3600)
-def score(model: str, name: str, adapter: str = "", rows: str = "bard/rows/eval.jsonl", limit: int = 0) -> None:
+def score(
+    model: str, name: str, adapter: str = "", rows: str = "bard/rows/eval.jsonl", limit: int = 0, free: bool = False
+) -> None:
     volume.reload()
     command = [
         "python", "-m", "hoops.eval", "--model", model, "--rows", f"{ROOT}/{rows}",
@@ -127,7 +162,19 @@ def score(model: str, name: str, adapter: str = "", rows: str = "bard/rows/eval.
         command += ["--adapter", f"{ROOT}/checkpoints/{adapter}"]
     if limit:
         command += ["--limit", str(limit)]
+    if free:
+        command.append("--free")
     _run(command, ROOT / "logs" / "score" / f"{name}.log")
+
+
+@app.function(image=vllm_image, gpu="H100", volumes={ROOT: volume}, secrets=[hf_secret], timeout=3 * 3600)
+def guard(model: str, name: str, adapter: str = "") -> None:
+    """General-skills guard (MMLU-Pro, MMStar, IFEval) for the base model and, given one, the adapter beside it."""
+    volume.reload()
+    command = ["python", "-m", "hoops.guard", "--model", model, "--out", f"{ROOT}/results/{name}.json"]
+    if adapter:
+        command += ["--adapter", f"{ROOT}/checkpoints/{adapter}"]
+    _run(command, ROOT / "logs" / "guard" / f"{name}.log")
 
 
 @app.function(image=teacher_image, gpu="H100", volumes={ROOT: volume}, secrets=[hf_secret], timeout=12 * 3600)
