@@ -109,16 +109,25 @@ manifest `run.hardware: B200`). Same rows, seed and recipe for all four runs, on
 | Token accuracy, step 1 → 20 | 0.72 → 0.90 | 0.72 → 0.90 | 0.73 → 0.94 | 0.73 → 0.92 |
 | Seconds per step (16 rows), mean of steps 3 to 20 | 4.51 | 2.04 | 5.71 | 2.85 |
 | Peak allocated, GB | 23.0 | 23.0 | 33.1 | 33.1 |
-| One epoch, 1,520 steps | 1.9 h | 0.9 h | 2.4 h | 1.2 h |
+| One epoch, about 1,520 steps | 1.9 h | 0.9 h | 2.4 h | 1.2 h |
 | GPU price of that epoch | $8.17 | $6.45 | $10.35 | $9.01 |
 
-The epoch is 24,319 rows: Halo holds the first 100 of the 24,419 out as a test split. Prices are Modal's on Dec 2, $4.29 an
+The epoch is all 24,419 rows, 1,527 steps: Halo copies 100 of them as a test split and still trains on them. Prices are Modal's on Dec 2, $4.29 an
 hour for an H100 and $7.49 for a B200, and leave out CPU, memory, startup, saves and row preparation. The Dec 1 projection
 of 4.5 B200-hours for the 9B was wrong: it averaged the one-time kernel compile at step 1 into every step.
 
 **Prepare the rows before renting the GPU.** Halo opens every row's images before step 1. On the full train file one H100 had
 done 11,956 of 24,419 rows after 24 minutes, so about 49 minutes of idle GPU, and the job was stopped. Halo can train from
-rows prepared ahead of time (`scripts/before_training/`); do that on CPU before the first full run.
+rows prepared ahead of time (`scripts/before_training/`), but those store raw pixels, about 600 GB here. `prepare` in
+`hoops/modal_app.py` instead runs Halo's own image map on 48 CPU cores and 320 GB of memory, and the training run reads
+its cache: it loaded in under 2 minutes, and step 1 came about 4 minutes after the data load began.
+
+## Run 1: 9B, one epoch on the B200 (Dec 2, stopped at step 709 of 1,527)
+
+Adam stopped all work on Modal, so the run ended at 46% of the epoch. Nothing failed. Loss 0.962 at step 1, 0.202 at
+step 20, 0.082 at step 300, 0.109 at step 709; 2.79 s a step. The adapters at steps 400 and 600 are on the Modal volume
+under `checkpoints/bard-9b-e1`. They hold no optimizer state, so training cannot resume exactly from them. Neither has
+been scored.
 
 LoRA r 32, linear attention included, trains 61M parameters on the 4B (1.3%) and 80M on the 9B (0.85%). All 60 games are
 built: 24,419 train rows, 2,564 dev and 4,730 eval, about 2,110 tokens each (8 frames x 252 + prompt).
@@ -253,7 +262,8 @@ The three eval teams hold 193 of the 1,312 eval actor rows. The last two rows ar
 | Dec 2 | smoke 4B, 9B, 20 steps, merged Halo | B200 | 2.2 + 2.3 | |
 | Dec 2 | Muse Glimmer probes (one failed at start) | H100 | 0.6 + 6.0 | |
 | Dec 2 | base 9B and Muse Glimmer, dev games | H100 | 26.9 + 31.6 | mostly first-time frame reads |
-| | **total** | | **4.6 h** | frame builds, length check and gold encodes ran on CPU |
+| Dec 2 | 9B epoch, stopped at step 709 | B200 | 38.7 | container start to stop |
+| | **total** | | **5.3 h** | frame builds, length check, gold encodes and row preparation ran on CPU; Modal billed $43.99 in all |
 
 ## Writeup notes
 
