@@ -105,9 +105,8 @@ teacher stay on H100.
 | Seconds per step (16 rows) | 7.1 | 10.8 |
 | Trainable (LoRA r 32 incl. linear attention) | 61M (1.3%) | 80M (0.85%) |
 
-Rows are about 2,110 tokens each (8 frames x 252 + prompt), uniform. `hoops/check_lengths.py` puts the longest of the
-first 6,279 built rows (all 9 eval games, 2 train, 1 dev) at 2,125 tokens against `max_length` 4096; the other 48
-games are still to be built and checked.
+All 60 games are built: 24,419 train rows, 2,564 dev and 4,730 eval. Rows are about 2,110 tokens each (8 frames x 252 +
+prompt), uniform. `hoops/check_lengths.py` has counted every one; the longest is 2,125 tokens against `max_length` 4096.
 Projection for one epoch of the run 1 mix (~24k rows, ~1,500 steps): 9B about 4.5 B200-hours, 4B about 3.
 
 ## Baselines (zero-shot, the 9 eval games, greedy, thinking off, seed 0)
