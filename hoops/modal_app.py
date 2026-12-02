@@ -126,16 +126,24 @@ def build(games: str, limit: int = 0) -> None:
 
 
 @app.function(image=halo_image, volumes={ROOT: volume}, secrets=[hf_secret], cpu=8, timeout=2 * 3600)
-def check_lengths(rows: str = "bard/rows/train.jsonl bard/rows/dev.jsonl", model: str = "") -> None:
+def check_lengths(
+    shard: int = 0, shards: int = 1, rows: str = "bard/rows/train.jsonl bard/rows/dev.jsonl", model: str = ""
+) -> None:
     """Fail if any row would pass the recipe's max_length once Halo expands its images; space-separated row files."""
     volume.reload()
     command = [
         "python", "-m", "hoops.check_lengths", "--recipe", f"/opt/hoops/{RECIPE}",
-        "--rows", *(f"{ROOT}/{path}" for path in rows.split()),
+        "--rows", *(f"{ROOT}/{path}" for path in rows.split()), "--shard", str(shard), "--shards", str(shards),
     ]  # fmt: skip
     if model:
         command += ["--model", model]
-    _run(command, ROOT / "logs" / "check_lengths.log")
+    _run(command, ROOT / "logs" / "check_lengths" / f"{shard}-of-{shards}.log")
+
+
+@app.local_entrypoint()
+def check_all_lengths(shards: int = 12) -> None:
+    """Every train and dev row, about 200 rows a minute per shard."""
+    list(check_lengths.map(range(shards), kwargs={"shards": shards}))
 
 
 # B200: fla 0.6 refuses Qwen3.5's gated delta-rule backward on Hopper under the images' Triton 3.6.

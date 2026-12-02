@@ -31,6 +31,8 @@ def main() -> None:
     parser.add_argument("--recipe", type=Path, required=True)
     parser.add_argument("--rows", type=Path, nargs="+", required=True)
     parser.add_argument("--model", help="override the recipe's model_name_or_path")
+    parser.add_argument("--shard", type=int, default=0, help="check only every ``shards``-th row, from this offset")
+    parser.add_argument("--shards", type=int, default=1)
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", force=True)
 
@@ -41,6 +43,7 @@ def main() -> None:
     eos_token_ids = frozenset({tokenizer.convert_tokens_to_ids(recipe["eos_token"])})
 
     rows = [json.loads(line) for path in args.rows for line in path.read_text().splitlines()]
+    rows = rows[args.shard :: args.shards]
     counts = {}
     for start in range(0, len(rows), CHUNK_ROWS):
         chunk = rows[start : start + CHUNK_ROWS]
