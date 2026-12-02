@@ -1,7 +1,18 @@
+import re
+
 import pytest
 from PIL import Image
 
-from hoops.frames import FRAMES_PER_ROW, MAX_PIXELS, PATCH_PIXELS, fit_size, load_rows, sample_indices
+from hoops.frames import (
+    FRAMES_PER_ROW,
+    MAX_PIXELS,
+    PATCH_PIXELS,
+    SELECT_GROUP,
+    fit_size,
+    load_rows,
+    sample_indices,
+    select_expression,
+)
 
 BARD_CLIP_FRAMES = 555
 
@@ -52,3 +63,14 @@ def test_load_rows_keeps_row_and_frame_order(tmp_path):
         rows.append(paths)
     loaded = load_rows(rows, workers=4)
     assert [[image.getpixel((0, 0)) for image in row] for row in loaded] == [[(s, s, s) for s in r] for r in shades]
+
+
+def test_select_expression_names_every_frame_in_shallow_groups():
+    indices = tuple(range(0, 660, 6))
+    expression = select_expression(indices)
+    assert [int(i) for i in re.findall(r"eq\(n\\,(\d+)\)", expression)] == list(indices)
+    assert max(group.count("eq(") for group in expression.split(")+(")) <= SELECT_GROUP
+
+
+def test_select_expression_of_a_row_is_one_group():
+    assert select_expression((3, 9)) == r"(eq(n\,3)+eq(n\,9))"

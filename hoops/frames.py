@@ -17,6 +17,8 @@ PATCH_PIXELS = 32
 # 672x384 on BARD's 720p: 252 tokens a frame, about 2k for an 8-frame row.
 MAX_PIXELS = 672 * 384
 JPEG_QUALITY = 2
+# Debian's ffmpeg refuses a sum nested past about 100 terms.
+SELECT_GROUP = 50
 # Frames sit on a network volume, where one read costs tens of milliseconds: read many at once.
 LOAD_WORKERS = 32
 
@@ -68,10 +70,15 @@ def probe_video(video: Path) -> tuple[int, int, int]:
     return n_frames, width, height
 
 
+def select_expression(indices: tuple[int, ...]) -> str:
+    """ffmpeg's ``select`` expression for exactly ``indices``."""
+    terms = [f"eq(n\\,{i})" for i in indices]
+    return "+".join(f"({'+'.join(terms[k : k + SELECT_GROUP])})" for k in range(0, len(terms), SELECT_GROUP))
+
+
 def extract_frames(video: Path, indices: tuple[int, ...], size: tuple[int, int], out_dir: Path) -> list[Path]:
     """Decode exactly ``indices`` (0-based, decode order) at ``size`` into ``out_dir/<index>.jpg``."""
     out_dir.mkdir(parents=True, exist_ok=True)
-    selector = "+".join(f"eq(n\\,{i})" for i in indices)
     subprocess.run(
         [
             "ffmpeg",
@@ -81,7 +88,7 @@ def extract_frames(video: Path, indices: tuple[int, ...], size: tuple[int, int],
             "-i",
             str(video),
             "-vf",
-            f"select='{selector}',scale={size[0]}:{size[1]}:flags=bicubic",
+            f"select='{select_expression(indices)}',scale={size[0]}:{size[1]}:flags=bicubic",
             "-fps_mode",
             "passthrough",
             "-q:v",

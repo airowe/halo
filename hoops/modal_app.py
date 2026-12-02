@@ -66,6 +66,13 @@ vllm_image = (
     .env(CACHE_ENV)
     .add_local_dir(REPO / "hoops", "/root/hoops", ignore=HOOPS_IGNORE)
 )
+# get_model downloads the detector through Roboflow's API, which wants a key even for a public model.
+detector_image = (
+    modal.Image.debian_slim(python_version="3.12")
+    .apt_install("ffmpeg", "libgl1", "libglib2.0-0")
+    .pip_install("inference==1.9.1", "pillow")
+    .add_local_dir(REPO / "hoops", "/root/hoops", ignore=HOOPS_IGNORE)
+)
 teacher_image = (
     modal.Image.from_registry(TEACHER_IMAGE)
     .entrypoint([])
@@ -113,6 +120,20 @@ def gold_media(height: int, fps: int, crf: int, out: str = "gold/media", limit: 
         "--height", str(height), "--fps", str(fps), "--crf", str(crf),
     ]  # fmt: skip
     _run([*command, *(["--limit", str(limit)] if limit else [])], ROOT / "logs" / "gold_media.log")
+
+
+@app.function(
+    image=detector_image,
+    volumes={ROOT: volume},
+    secrets=[modal.Secret.from_name("roboflow-api")],
+    cpu=16,
+    timeout=3600,
+)
+def detect_shots(limit: int = 0) -> None:
+    """Pick the shot in each frozen shot clip; their games' rows must be built (it reads their videos)."""
+    volume.reload()
+    command = ["python", "-m", "hoops.detect_shots", "--root", f"{ROOT}/bard", "--out", f"{ROOT}/shots"]
+    _run([*command, *(["--limit", str(limit)] if limit else [])], ROOT / "logs" / "detect_shots.log")
 
 
 @app.local_entrypoint()

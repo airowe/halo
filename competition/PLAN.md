@@ -141,6 +141,37 @@ Choice answers are forced to a letter with no reasoning, so these are not compar
 | Qwen3.5-9B | 0.520 | 0.668 | 0.834 | 0.876 |
 | Qwen3.5-4B | 0.448 | 0.590 | 0.815 | 0.861 |
 
+## Shot-timing test (Dec 2): failed, 33 of 50
+
+Could a public detector find the moment of the shot, so the frames could centre on it? The bar, set before any detector
+ran, was 40 of 50 training clips (`hoops/shot_clips.json`) with the release within 0.5 s of the pick and the box on the
+shooter. The detector was Roboflow's `basketball-player-detection-3-ycjdo/13` (RF-DETR medium, CC BY 4.0) at 10 frames a
+second, and `hoops/shots.py` picked the strongest held shooting pose. One reader, the coding agent, judged every pick by
+eye from close-ups; nobody has checked those calls.
+
+| | Right | Of |
+|---|---|---|
+| All clips | 33 | 50 |
+| 3-point shots | 20 | 25 |
+| 2-point shots | 13 | 25 |
+
+- The wrong picks (counting from 0 in `shot_clips.json`) are 0, 1, 5, 6, 7, 10, 13, 19, 24, 30, 36, 39, 40, 41, 42, 45
+  and 48. They are players calling for the ball, passes, rebounds, defenders with their hands up, a referee and an
+  advertising board. Clips 0 and 10 have the right moment with the box on another player.
+- Three picks (9, 44, 46) box the shooter together with a defender and count as right.
+- Evenly spaced frames already come close: in the 33 clips found, the nearest of the 8 is a median 0.33 s from the pick
+  and at most 0.82 s.
+- Picks scoring 0.55 or more were right 21 times of 24, but that cutoff was chosen after seeing the answers.
+- So no frame or crop depends on this detector. It ran on CPU, 24 minutes for the 50 clips.
+
+Two things seen while judging:
+
+- **Some jersey colour labels are wrong.** Both Memphis shooters in `gsw-vs-mem-0022400366` (clips 32 and 37) wear red and
+  are labelled blue, and the Milwaukee shooter in `was-vs-mil-0022400382/314` wears green and is labelled white. The actor
+  task trains on and scores these colours, so check each team's label against a frame from each game.
+- **The scoreboard can give the result away.** The score on screen changes in some clips after a made shot, so a
+  made/missed answer may come from reading it. Measure that before claiming the model sees the shot go in.
+
 ## GPU-hours ledger
 
 | Date | Job | GPU | Minutes | Notes |
