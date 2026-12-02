@@ -92,7 +92,8 @@ frames at 576x320 (jersey digits are about 10 px at 672x384 already).
 
 ## Smoke test (Dec 1, 20 steps, batch 4 x accumulation 4, 1,052 rows from 2 train games)
 
-**Training runs on B200, not H100** (Adam approved, Dec 1; manifest `run.hardware: B200`). On Hopper, fla 0.6 refuses Qwen3.5's gated delta-rule backward under the images'
+**Training runs on B200, not H100** (Adam approved, Dec 1; manifest `run.hardware: B200`; reported as
+[whitecircle/halo#309](https://github.com/whitecircle/halo/issues/309)). On Hopper, fla 0.6 refuses Qwen3.5's gated delta-rule backward under the images'
 Triton 3.6 ("Triton >= 3.4.0 and < 3.7.1 on Hopper GPUs produces incorrect results"). Both models failed at step 0 on
 H100. `train` now uses `halo:blackwell-1.3.0` on a B200: the same Halo release, no dependency change. Scoring and the
 teacher stay on H100.
@@ -137,6 +138,9 @@ before these numbers are frozen as the bars.
 | | **total** | | **2.2 h** | frame builds ran on CPU |
 
 ## Open items for Adam
+
+- Ask the organizers (Discord or halo@whitecircle.ai) whether B200-only training is fine for a Qwen3.5 ft-hf entry,
+  since a Hopper retrain hits #309. Draft in the session notes folder.
 
 
 - Gold set (~200 held-out shot clips, blind) for catch/dribble and contest.
