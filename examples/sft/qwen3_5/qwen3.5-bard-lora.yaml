@@ -1,6 +1,5 @@
-# Qwen3.5 LoRA SFT on BARD basketball clips: 8 frames a row, one question a row (hoops/tasks.py).
-# Rows come from `python -m hoops.build_rows` (frames cut from BARD at 672x384, about 2k vision tokens a row).
-# Launch: halo launch sft examples/sft/qwen3_5/qwen3.5-bard-lora.yaml -n 1 --model_name_or_path=Qwen/Qwen3.5-4B
+# Qwen3.5 LoRA SFT on BARD basketball clips: 8, 12 or 15 frames a row (hoops/layouts.py), one question a row
+# (hoops/tasks.py). `python -m hoops.job` cuts the frames, writes this recipe's copy for a layout and launches it.
 
 # --- Model ---
 model_name_or_path: Qwen/Qwen3.5-9B
@@ -8,13 +7,14 @@ attn_implementation: flash_attention_2
 
 # --- Dataset ---
 dataset:
-- /mnt/halo/bard/rows/train.jsonl
+- /work/bard/rows/even8/train.jsonl
 conversation_field: messages
 images_field: images
 # Frames are saved at 672x384 (hoops/frames.py MAX_PIXELS); the cap only guards against a larger frame.
 max_pixels: 258048
 
-# --- Sequence budget: 8 x 252 vision tokens plus the prompt; the VLM collator raises on an over-length row ---
+# --- Sequence budget: 252 vision tokens a frame plus the prompt, 3,904 at 15 frames;
+# the VLM collator raises on an over-length row ---
 max_length: 4096
 
 # --- Training ---
@@ -28,11 +28,11 @@ learning_rate: 1.0e-04
 lr_scheduler_type: cosine
 warmup_steps: 20
 
-# --- Output ---
+# --- Output: optimizer, scheduler and RNG state too, so --resume_from_checkpoint=true goes on where a run stopped ---
 output_dir: checkpoints/qwen3.5-bard-lora
-save_steps: 200
+save_steps: 100
 save_total_limit: 2
-save_only_model: true
+save_only_model: false
 
 # --- Logging ---
 logging_steps: 1

@@ -1,4 +1,5 @@
-"""Modal jobs for the BARD entry: build rows on CPU, train with Halo on one B200, score with vLLM on one H100.
+"""Modal jobs for the BARD entry: build rows on CPU, train with Halo on one B200, score with vLLM on one H100. Run 1 and
+the baselines ran here; new runs go through ``hoops/job.py``, which any container host can run.
 
     modal run hoops/modal_app.py::build --games bkn-vs-det-0022400861 --limit 30
     modal run hoops/modal_app.py::prepare
@@ -20,10 +21,10 @@ from pathlib import Path
 import modal
 
 from hoops.bard import load_split
+from hoops.recipe import RECIPE, recipe_on
 
 REPO = Path(__file__).resolve().parent.parent
-RECIPE = "examples/sft/qwen3_5/qwen3.5-bard-lora.yaml"
-TRAIN_ROWS = "bard/rows/train.jsonl"
+TRAIN_ROWS = "bard/rows/even8/train.jsonl"
 HALO_IMAGE = "public.ecr.aws/whitecircle/halo:blackwell-1.3.0"
 HALO_HOPPER_IMAGE = "public.ecr.aws/whitecircle/halo:hopper-1.3.0"
 # This checkout's Halo, beside the image's own 1.3.0 copy in /workspace rather than over it, so no stale file mixes in.
@@ -171,7 +172,10 @@ def build(games: str, limit: int = 0) -> None:
 
 @app.function(image=halo_image, volumes={ROOT: volume}, secrets=[hf_secret], cpu=8, timeout=2 * 3600)
 def check_lengths(
-    shard: int = 0, shards: int = 1, rows: str = "bard/rows/train.jsonl bard/rows/dev.jsonl", model: str = ""
+    shard: int = 0,
+    shards: int = 1,
+    rows: str = "bard/rows/even8/train.jsonl bard/rows/even8/dev.jsonl",
+    model: str = "",
 ) -> None:
     """Fail if any row would pass the recipe's max_length once Halo expands its images; space-separated row files."""
     volume.reload()
@@ -191,22 +195,17 @@ def check_all_lengths(shards: int = 12) -> None:
 
 
 def _recipe_on(rows: str, recipe: Path) -> Path:
-    """Halo overrides no list field on the command line, so a run on other rows gets its own copy of the recipe."""
     recipe.parent.mkdir(parents=True, exist_ok=True)
-    text = Path(HALO_ROOT, RECIPE).read_text()
-    if text.count(f"{ROOT}/{TRAIN_ROWS}") != 1:
-        raise RuntimeError(f"{RECIPE} does not name {ROOT}/{TRAIN_ROWS} once")
-    recipe.write_text(text.replace(f"{ROOT}/{TRAIN_ROWS}", f"{ROOT}/{rows}"))
+    recipe.write_text(recipe_on(Path(HALO_ROOT, RECIPE).read_text(), ROOT / rows))
     return recipe
 
 
-# Each worker holds its whole share of the frames until it ends (datasets writes every 1,000 rows), about 7 GB for 509.
 @app.function(
     image=halo_image,
     volumes={ROOT: volume},
     secrets=[hf_secret],
     cpu=ROW_WORKERS,
-    memory=320 * 1024,
+    memory=192 * 1024,
     timeout=3 * 3600,
 )
 def prepare(rows: str = TRAIN_ROWS, workers: int = ROW_WORKERS) -> None:
@@ -230,6 +229,7 @@ def _train(model: str, run: str, max_steps: int, rows: str) -> None:
     command = [
         "halo", "launch", "sft", str(recipe), "-n", "1", "--enable_efficiency_metrics=true",
         f"--model_name_or_path={model}", f"--output_dir={ROOT}/checkpoints/{run}", f"--max_steps={max_steps}",
+        "--resume_from_checkpoint=true",
     ]  # fmt: skip
     _run(command, ROOT / "logs" / "train" / f"{run}.log")
 
@@ -258,7 +258,7 @@ def score(
     model: str,
     name: str,
     adapter: str = "",
-    rows: str = "bard/rows/eval.jsonl",
+    rows: str = "bard/rows/even8/eval.jsonl",
     limit: int = 0,
     free: bool = False,
     answer_prefix: str = "",

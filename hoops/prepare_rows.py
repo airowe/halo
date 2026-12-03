@@ -1,5 +1,5 @@
-"""Run Halo's own image map over a recipe's rows on a CPU machine, so the training run finds the result in
-``HF_DATASETS_CACHE`` instead of decoding every frame while a GPU waits.
+"""Run Halo's own image map over a recipe's rows ahead of the training run, in small batches: the run itself would hold
+every decoded frame in memory. It then finds the result in ``HF_DATASETS_CACHE``.
 
     python -m hoops.prepare_rows --recipe examples/sft/qwen3_5/qwen3.5-bard-lora.yaml
 
@@ -9,10 +9,12 @@ file. The training run still repeats the text-length filter, which decodes no fr
 
 import argparse
 import dataclasses
+import functools
 import logging
 from pathlib import Path
 
 import yaml
+from datasets import DatasetDict
 from transformers import AutoConfig, AutoProcessor
 
 from halo.configs.sft import SFTScriptArguments
@@ -24,6 +26,9 @@ from halo.data.turn_markers import resolve_eos_token_ids
 
 logger = logging.getLogger(__name__)
 
+# Decoded rows a worker holds before writing them, at 14 to 26 MB a row; datasets' own default is 1,000.
+WRITER_BATCH_ROWS = 32
+
 
 def _cache_files() -> set[str]:
     return {path.name for path in Path(datasets_cache_dir()).glob("cache-*.arrow")}
@@ -32,17 +37,21 @@ def _cache_files() -> set[str]:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--recipe", type=Path, required=True)
+    parser.add_argument("--model", help="override the recipe's model_name_or_path, as the training run does")
     options = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", force=True)
 
     recipe = yaml.safe_load(options.recipe.read_text())
     fields = {field.name for field in dataclasses.fields(SFTScriptArguments) if field.init}
     args = SFTScriptArguments(**{key: value for key, value in recipe.items() if key in fields})
-    model = recipe["model_name_or_path"]
+    model = options.model or recipe["model_name_or_path"]
     processor = AutoProcessor.from_pretrained(model)
     tokenizer = processor.tokenizer
     tokenizer.pad_token, tokenizer.eos_token = recipe["pad_token"], recipe["eos_token"]
 
+    # Halo's map leaves the batch at datasets' default and names the cache file without it, so the training run still
+    # finds these files.
+    DatasetDict.map = functools.partialmethod(DatasetDict.map, writer_batch_size=WRITER_BATCH_ROWS)
     before = _cache_files()
     rows, _ = load_datasets_auto(
         args.dataset,

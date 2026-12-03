@@ -1,0 +1,132 @@
+import json
+from pathlib import Path
+
+import pytest
+
+from hoops import job
+
+
+def build_split(bard, split, layouts=("even8", "late15")):
+    frames = []
+    for number in range(3):
+        frame = bard / "frames" / f"clip-{split}" / f"{number}.jpg"
+        frame.parent.mkdir(parents=True, exist_ok=True)
+        frame.write_text(f"{split} frame {number}")
+        frames.append(str(frame))
+    for layout in layouts:
+        for kind in ("rows", "references"):
+            path = bard / kind / layout / f"{split}.jsonl"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps({"clip": f"clip-{split}", "images": frames}) + "\n")
+
+
+def test_a_split_unpacks_to_its_rows_and_frames_and_no_other_split(tmp_path):
+    bard, archive = tmp_path / "bard", tmp_path / "store" / "train.tar"
+    build_split(bard, "train")
+    build_split(bard, "eval")
+    job.pack(bard, "train", archive)
+    before = {path.relative_to(bard): path.read_text() for path in bard.rglob("*") if path.is_file()}
+    bard.rename(tmp_path / "gone")
+
+    job.unpack(archive, bard)
+    after = {path.relative_to(bard): path.read_text() for path in bard.rglob("*") if path.is_file()}
+    assert after == {path: text for path, text in before.items() if "train" in str(path)}
+    row = json.loads((bard / "rows" / "late15" / "train.jsonl").read_text())
+    assert all(Path(image).exists() for image in row["images"])
+
+
+def test_a_split_without_rows_is_not_packed(tmp_path):
+    build_split(tmp_path, "train")
+    with pytest.raises(ValueError, match="no dev rows"):
+        job.pack(tmp_path, "dev", tmp_path / "dev.tar")
+
+
+@pytest.mark.parametrize(
+    ("task", "split"), [("catch", "train"), ("contest", "train"), ("event", "eval"), ("event", "dev")]
+)
+def test_training_refuses_rows_outside_the_three_questions_and_the_train_games(tmp_path, monkeypatch, task, split):
+    bard = tmp_path / "bard"
+    path = bard / "rows" / "even8" / "train.jsonl"
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({"task": task, "split": split}) + "\n")
+    monkeypatch.setattr(job, "BARD", bard)
+    monkeypatch.setattr(job, "WORK", tmp_path / "work")
+    monkeypatch.setattr(job, "_require_own_halo", lambda env: None)
+    monkeypatch.setattr(job, "unpack", lambda archive, bard: None)
+    monkeypatch.setattr(job, "_run", lambda *args: pytest.fail("the run went on"))
+    with pytest.raises(ValueError, match="a training file holds only"):
+        job.train("base", "even8", "run")
+
+
+def test_every_training_launch_resumes_from_its_own_output(tmp_path):
+    command = job.halo_command("base", Path("recipe.yaml"), tmp_path, max_steps=20)
+    assert command[:4] == ["halo", "launch", "sft", "recipe.yaml"]
+    assert {"--resume_from_checkpoint=true", f"--output_dir={tmp_path}", "--max_steps=20"} <= set(command)
+
+
+def fake_training(monkeypatch, tmp_path, resumed_losses):
+    """Stands in for Halo: writes step 10 and step 20, the second run with ``resumed_losses``."""
+    monkeypatch.setattr(job, "WORK", tmp_path)
+    monkeypatch.setattr(job, "_prepare", lambda *args: (Path("recipe.yaml"), {}))
+
+    def run(command, log, env):
+        output = tmp_path / "checkpoints" / f"check-{log.stem}"
+        if log.stem == "resumed":
+            assert (output / "checkpoint-10" / "optimizer.pt").exists()
+        losses = resumed_losses if log.stem == "resumed" else [1.0] * 20
+        for step in (10, 20):
+            checkpoint = output / f"checkpoint-{step}"
+            checkpoint.mkdir(parents=True, exist_ok=True)
+            (checkpoint / "optimizer.pt").write_text("")
+            history = [{"step": i + 1, "loss": loss, "learning_rate": 1e-4} for i, loss in enumerate(losses[:step])]
+            (checkpoint / "trainer_state.json").write_text(json.dumps({"log_history": history}))
+
+    monkeypatch.setattr(job, "_run", run)
+
+
+def test_the_resume_check_passes_when_the_steps_repeat(tmp_path, monkeypatch):
+    fake_training(monkeypatch, tmp_path, [1.0] * 20)
+    job.resume_check("base", "even8")
+
+
+def test_the_resume_check_fails_when_they_do_not(tmp_path, monkeypatch):
+    fake_training(monkeypatch, tmp_path, [1.0] * 15 + [1.5] * 5)
+    with pytest.raises(SystemExit, match="does not repeat"):
+        job.resume_check("base", "even8")
+
+
+def test_a_failed_step_fails_the_job_and_still_stores_its_log(tmp_path, monkeypatch):
+    monkeypatch.setattr(job, "WORK", tmp_path / "work")
+    monkeypatch.setattr(job, "STORE", tmp_path / "store")
+    with pytest.raises(SystemExit, match="exited 3"):
+        job._run([job.sys.executable, "-c", "print('half way'); raise SystemExit(3)"], Path("train", "run.log"))
+    (log,) = (tmp_path / "store" / "logs" / "train").iterdir()
+    assert log.read_text() == "half way\n"
+
+
+def test_scoring_reads_the_adapter_from_the_last_checkpoint(tmp_path, monkeypatch):
+    monkeypatch.setattr(job, "WORK", tmp_path / "work")
+    monkeypatch.setattr(job, "STORE", tmp_path / "store")
+    monkeypatch.setattr(job, "unpack", lambda archive, bard: None)
+    checkpoint = tmp_path / "store" / "checkpoints" / "run" / "checkpoint-20"
+    checkpoint.mkdir(parents=True)
+    (checkpoint / "adapter_config.json").write_text("{}")
+    (checkpoint / "adapter_model.safetensors").write_text("trained")
+    (checkpoint / "trainer_state.json").write_text(json.dumps({"global_step": 20, "max_steps": 20}))
+    masked = []
+
+    def evaluate(command, log, env):
+        options = dict(zip(command, command[1:], strict=False))
+        assert (Path(options["--adapter"]) / "adapter_model.safetensors").read_text() == "trained"
+        out = Path(options["--out"])
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text("{}")
+        out.with_suffix(".outputs.jsonl").write_text("")
+        masked.append("--mask-score" in command)
+
+    monkeypatch.setattr(job, "_run", evaluate)
+    job.score("base", "even8", "run", "dev")
+    assert masked == [False, True]
+    assert {path.name for path in (tmp_path / "store" / "results").iterdir()} == {
+        f"run-even8-dev{suffix}" for suffix in (".json", ".outputs.jsonl", "-masked.json", "-masked.outputs.jsonl")
+    }

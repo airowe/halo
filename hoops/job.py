@@ -1,0 +1,240 @@
+"""The steps of a training run, each one command inside a container on any host. ``hoops/launch.py`` prints the
+commands that start them.
+
+    python -m hoops.job build --split train
+    python -m hoops.job resume-check --model Qwen/Qwen3.5-4B
+    python -m hoops.job train --model Qwen/Qwen3.5-4B --layout late12 --run 4b-late12
+    python -m hoops.job score --model Qwen/Qwen3.5-4B --layout late12 --run 4b-late12 --split dev
+
+``/mnt/halo`` is the store that outlives a job (a bucket or a host folder): a tar of rows and frames per split, the
+checkpoints, results and logs. ``/work`` is local disk, where frames, Halo's row cache and the running job's
+checkpoints live. Each step prints its wall time.
+"""
+
+import argparse
+import json
+import logging
+import os
+import shutil
+import subprocess
+import sys
+import tarfile
+import time
+from pathlib import Path
+from typing import get_args
+
+from hoops.bard import Split
+from hoops.checkpoints import (
+    Publisher,
+    complete_checkpoints,
+    finished_checkpoint,
+    restore_newest,
+    resume_differences,
+)
+from hoops.layouts import LAYOUTS
+from hoops.recipe import RECIPE, recipe_on
+from hoops.rows import require_training_rows
+
+logger = logging.getLogger(__name__)
+
+STORE = Path("/mnt/halo")
+WORK = Path("/work")
+CODE = Path(__file__).resolve().parent.parent
+BARD = WORK / "bard"
+# The row preparation and the training run must agree on it: the cache is one file per worker. A worker peaks at about
+# 4 GB, so 16 fit a 128 GB host.
+ROW_WORKERS = 16
+CHECK_STEPS = 20
+CHECK_ROWS = CHECK_STEPS * 16
+CHECK_MAX_LOSS_GAP = 0.02
+
+
+def _run(command: list[str], log: Path, env: dict[str, str] | None = None) -> None:
+    """Run ``command`` from the code folder, its output on screen and, once it ends, in the store; raises on failure."""
+    local = WORK / "logs" / log
+    local.parent.mkdir(parents=True, exist_ok=True)
+    start = time.monotonic()
+    with local.open("w") as handle:
+        process = subprocess.Popen(
+            command,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            cwd=CODE,
+            env={**os.environ, **(env or {})},
+        )
+        for line in process.stdout:
+            sys.stdout.write(line)
+            handle.write(line)
+    failed = process.wait()
+    minutes = (time.monotonic() - start) / 60
+    stored = STORE / "logs" / log.with_name(f"{log.stem}-{int(time.time())}{log.suffix}")
+    stored.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(local, stored)
+    if failed:
+        raise SystemExit(f"{command[:4]} exited {failed} after {minutes:.1f} min; log {stored}")
+    logger.info("WALL_MINUTES %.2f %s", minutes, log.stem)
+
+
+def _module(name: str, *args: object) -> list[str]:
+    return [sys.executable, "-m", name, *map(str, args)]
+
+
+def pack(bard: Path, split: str, archive: Path) -> None:
+    """One tar of the split's row files and every frame they name, with paths relative to ``bard``."""
+    row_files = sorted((bard / "rows").glob(f"*/{split}.jsonl"))
+    frames = {
+        image for path in row_files for line in path.read_text().splitlines() for image in json.loads(line)["images"]
+    }
+    if not frames:
+        raise ValueError(f"no {split} rows under {bard / 'rows'}")
+    references = sorted((bard / "references").glob(f"*/{split}.jsonl"))
+    archive.parent.mkdir(parents=True, exist_ok=True)
+    with tarfile.open(archive, "w|") as tar:
+        for path in [*row_files, *references, *map(Path, sorted(frames))]:
+            tar.add(path, arcname=str(path.relative_to(bard)))
+
+
+def unpack(archive: Path, bard: Path) -> None:
+    """The rows name their frames by absolute path, so ``bard`` must be the folder they were built in."""
+    bard.mkdir(parents=True, exist_ok=True)
+    with tarfile.open(archive, "r|") as tar:
+        tar.extractall(bard, filter="data")
+
+
+def build(split: str, workers: int) -> None:
+    """Cut a split's clips into every layout's frames."""
+    command = _module("hoops.build_rows", "build", "--root", BARD, "--games", split, "--workers", workers)
+    _run(command, Path("build", f"{split}.log"))
+    _run(_module("hoops.build_rows", "merge", "--root", BARD), Path("build", f"{split}-merge.log"))
+    pack(BARD, split, STORE / "bard" / f"{split}.tar")
+
+
+def _halo_env() -> dict[str, str]:
+    return {
+        # This checkout's Halo, ahead of the release the image installed.
+        "PYTHONPATH": str(CODE),
+        "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True",
+        "HALO_DATASET_NUM_PROC": str(ROW_WORKERS),
+        "HF_HOME": str(WORK / "hf"),
+        "HF_DATASETS_CACHE": str(WORK / "hf" / "datasets"),
+        "TMPDIR": str(WORK / "tmp"),
+    }
+
+
+def _require_own_halo(env: dict[str, str]) -> None:
+    """Raises if a training run would use the image's own Halo, which lacks this checkout's changes."""
+    located = subprocess.run(
+        [sys.executable, "-c", "import halo.cli; print(halo.cli.__file__)"],
+        check=True, capture_output=True, text=True, cwd=WORK, env={**os.environ, **env},
+    ).stdout.strip()  # fmt: skip
+    if Path(located) != CODE / "halo" / "cli.py":
+        raise RuntimeError(f"halo imports from {located}, not from {CODE}")
+
+
+def _prepare(model: str, layout: str, name: str, limit: int | None = None) -> tuple[Path, dict[str, str]]:
+    """Unpack the training rows, check them, write the run's recipe and decode the frames into Halo's row cache."""
+    env = _halo_env()
+    Path(env["TMPDIR"]).mkdir(parents=True, exist_ok=True)
+    _require_own_halo(env)
+    unpack(STORE / "bard" / "train.tar", BARD)
+    rows = BARD / "rows" / layout / "train.jsonl"
+    lines = rows.read_text().splitlines()
+    require_training_rows(json.loads(line) for line in lines)
+    if limit:
+        rows = rows.with_name(f"{name}.jsonl")
+        rows.write_text("\n".join(lines[:limit]) + "\n")
+    recipe = WORK / "recipes" / f"{name}.yaml"
+    recipe.parent.mkdir(parents=True, exist_ok=True)
+    recipe.write_text(recipe_on((CODE / RECIPE).read_text(), rows))
+    _run(_module("hoops.prepare_rows", "--recipe", recipe, "--model", model), Path("prepare", f"{name}.log"), env)
+    return recipe, env
+
+
+def halo_command(model: str, recipe: Path, output: Path, **fields: object) -> list[str]:
+    """Halo picks up at ``output``'s newest complete checkpoint, or starts from the base model where there is none."""
+    return [
+        "halo", "launch", "sft", str(recipe), "-n", "1", "--enable_efficiency_metrics=true",
+        f"--model_name_or_path={model}", f"--output_dir={output}", "--resume_from_checkpoint=true",
+        *(f"--{key}={value}" for key, value in fields.items()),
+    ]  # fmt: skip
+
+
+def train(model: str, layout: str, run: str) -> None:
+    """One epoch. Run the same command again after a stop: it goes on from the last checkpoint in the store."""
+    recipe, env = _prepare(model, layout, run)
+    output, store = WORK / "checkpoints" / run, STORE / "checkpoints" / run
+    logger.info("starting from %s", restore_newest(store, output) or "the base model")
+    with Publisher(output, store):
+        _run(halo_command(model, recipe, output), Path("train", f"{run}.log"), env)
+    logger.info("finished: %s", finished_checkpoint(store))
+
+
+def resume_check(model: str, layout: str) -> None:
+    """Prove a resumed run repeats the steps the whole run took, before a long run relies on it: train 20 steps, then
+    train the last 10 again from the checkpoint at step 10."""
+    recipe, env = _prepare(model, layout, "resume-check", CHECK_ROWS)
+    whole, resumed = WORK / "checkpoints" / "check-whole", WORK / "checkpoints" / "check-resumed"
+    for path in (whole, resumed):
+        shutil.rmtree(path, ignore_errors=True)
+    half = CHECK_STEPS // 2
+    fields = {"max_steps": CHECK_STEPS, "save_steps": half}
+    _run(halo_command(model, recipe, whole, **fields), Path("resume-check", "whole.log"), env)
+    shutil.copytree(whole / f"checkpoint-{half}", resumed / f"checkpoint-{half}")
+    _run(halo_command(model, recipe, resumed, **fields), Path("resume-check", "resumed.log"), env)
+    gaps = resume_differences(complete_checkpoints(whole)[-1], complete_checkpoints(resumed)[-1], after_step=half)
+    logger.info("RESUME_GAPS %s", gaps)
+    if gaps["learning_rate"] or gaps["loss"] > CHECK_MAX_LOSS_GAP:
+        raise SystemExit(f"the resumed run does not repeat the whole one: {gaps}")
+
+
+def score(model: str, layout: str, run: str | None, split: str) -> None:
+    """Score a run, or the base model, twice: on the frames as they are, and with the score graphic covered."""
+    unpack(STORE / "bard" / f"{split}.tar", BARD)
+    env = {"HF_HOME": str(WORK / "hf")}
+    name = f"{run or Path(model).name}-{layout}-{split}"
+    command = _module("hoops.eval", "--model", model, "--rows", BARD / "rows" / layout / f"{split}.jsonl")
+    if run:
+        adapter = WORK / "adapters" / run
+        adapter.mkdir(parents=True, exist_ok=True)
+        for file in ("adapter_config.json", "adapter_model.safetensors"):
+            shutil.copyfile(finished_checkpoint(STORE / "checkpoints" / run) / file, adapter / file)
+        command += ["--adapter", str(adapter)]
+    for suffix, extra in (("", []), ("-masked", ["--mask-score"])):
+        out = WORK / "results" / f"{name}{suffix}.json"
+        _run([*command, "--out", str(out), *extra], Path("score", f"{name}{suffix}.log"), env)
+        (STORE / "results").mkdir(parents=True, exist_ok=True)
+        for path in (out, out.with_suffix(".outputs.jsonl")):
+            shutil.copyfile(path, STORE / "results" / path.name)
+
+
+def parser() -> argparse.ArgumentParser:
+    root = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    steps = root.add_subparsers(dest="step", required=True)
+    step = steps.add_parser("build")
+    step.add_argument("--split", choices=get_args(Split), required=True)
+    step.add_argument("--workers", type=int, default=os.cpu_count())
+    step = steps.add_parser("resume-check")
+    step.add_argument("--model", required=True)
+    step.add_argument("--layout", choices=list(LAYOUTS), default="even8")
+    step = steps.add_parser("train")
+    step.add_argument("--model", required=True)
+    step.add_argument("--layout", choices=list(LAYOUTS), required=True)
+    step.add_argument("--run", required=True)
+    step = steps.add_parser("score")
+    step.add_argument("--model", required=True)
+    step.add_argument("--layout", choices=list(LAYOUTS), required=True)
+    step.add_argument("--run", help="the run whose adapter to score; the base model without it")
+    step.add_argument("--split", choices=("dev", "eval"), required=True)
+    return root
+
+
+def main() -> None:
+    options = vars(parser().parse_args())
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+    steps = {"build": build, "resume-check": resume_check, "train": train, "score": score}
+    steps[options.pop("step")](**options)
+
+
+if __name__ == "__main__":
+    main()
