@@ -51,7 +51,7 @@ def test_probe_counts_decoded_frames(ramp_video):
 
 
 def test_extract_returns_the_requested_frames(ramp_video, tmp_path):
-    indices = sample_indices(N_FRAMES)
+    indices = sample_indices(N_FRAMES, 8)
     paths = extract_frames(ramp_video, indices, (64, 32), tmp_path)
     assert [p.name for p in paths] == [f"{i}.jpg" for i in indices]
     for path, index in zip(paths, indices, strict=True):
@@ -63,6 +63,6 @@ def test_extract_returns_the_requested_frames(ramp_video, tmp_path):
 
 def test_extract_ignores_frames_left_by_an_earlier_run(ramp_video, tmp_path):
     (tmp_path / "520.jpg").write_bytes(b"left by a run on a 555-frame clip")
-    indices = sample_indices(N_FRAMES)
+    indices = sample_indices(N_FRAMES, 8)
     paths = extract_frames(ramp_video, indices, (64, 32), tmp_path)
     assert [p.name for p in paths] == [f"{i}.jpg" for i in indices]

@@ -1,9 +1,11 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from hoops.bard import Action, Clip
-from hoops.rows import halo_row, public_reference, rows_for_clip
-from hoops.tasks import TASKS
+from hoops.rows import halo_row, public_reference, require_training_rows, rows_for_clip
+from hoops.tasks import HAND_TASKS, TASKS
 
 GAME = "bkn-vs-det-0022400861"
 INDICES = (34, 104, 173, 242, 312, 381, 450, 520)
@@ -15,7 +17,7 @@ REBOUND = Action("45", "Rebound", None, None, None, "white")
 
 def _rows(*actions):
     clip = Clip(f"{GAME}/2.mp4", actions)
-    return rows_for_clip(clip, "train", INDICES, [FRAME_DIR / f"{i}.jpg" for i in INDICES])
+    return rows_for_clip(clip, "train", "even8", INDICES, [FRAME_DIR / f"{i}.jpg" for i in INDICES])
 
 
 def test_one_row_per_task_with_a_label():
@@ -58,5 +60,34 @@ def test_halo_row_carries_messages_as_json_text():
 
 def test_result_row_carries_its_stratum():
     clip = Clip("bkn-vs-det-0022400861/1.mp4", (Action("8", "3PT Shot", False, None, None, "white"),))
-    rows = rows_for_clip(clip, "train", (1, 2), [Path("a.jpg"), Path("b.jpg")])
+    rows = rows_for_clip(clip, "train", "even8", (1, 2), [Path("a.jpg"), Path("b.jpg")])
     assert {row["task"]: row["stratum"] for row in rows}["result"] == "missed_no_rebound"
+
+
+@pytest.mark.parametrize("n_frames", [8, 15])
+def test_prompt_states_how_many_frames_the_row_shows(n_frames):
+    clip = Clip(f"{GAME}/2.mp4", (REBOUND,))
+    frames = [Path(f"{i}.jpg") for i in range(n_frames)]
+    for row in rows_for_clip(clip, "train", "even8", tuple(range(n_frames)), frames):
+        text = row["messages"][0]["content"][-1]["text"]
+        assert text.startswith(f"These are {n_frames} frames, in order, from one basketball broadcast clip. ")
+
+
+def test_training_rows_ask_only_event_result_and_actor():
+    rows = _rows(MISSED_THREE, REBOUND) + _rows(REBOUND)
+    assert {row["task"] for row in rows} == {"event", "result", "actor"}
+    require_training_rows(rows)
+
+
+@pytest.mark.parametrize("name", [task.name for task in HAND_TASKS])
+def test_a_hand_labelled_question_in_a_training_file_is_refused(name):
+    rows = _rows(MISSED_THREE, REBOUND)
+    with pytest.raises(ValueError, match=name):
+        require_training_rows([*rows, {**rows[0], "task": name}])
+
+
+@pytest.mark.parametrize("split", ["dev", "eval"])
+def test_a_row_outside_the_train_games_is_refused(split):
+    rows = _rows(MISSED_THREE, REBOUND)
+    with pytest.raises(ValueError, match=split):
+        require_training_rows([*rows, {**rows[0], "split": split}])

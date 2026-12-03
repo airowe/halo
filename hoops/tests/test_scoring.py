@@ -1,6 +1,6 @@
 import pytest
 
-from hoops.scoring import evaluate, score
+from hoops.scoring import evaluate, rebound_rule, score
 from hoops.tasks import EVENT, RESULT
 
 
@@ -68,3 +68,33 @@ def test_evaluate_reports_each_stratum_and_their_mean():
 def test_evaluate_omits_strata_for_rows_without_one():
     report = evaluate([{"task": "result", "answer": "M"}], ["M"])["result"]
     assert "per_stratum" not in report
+
+
+def test_rebound_rule_reads_only_the_event_answer():
+    rows = [
+        {"clip": "g/1", "task": "event", "answer": "B,D"},
+        {"clip": "g/1", "task": "result", "answer": "X", "stratum": "missed_rebound"},
+        {"clip": "g/2", "task": "event", "answer": "A"},
+        {"clip": "g/2", "task": "result", "answer": "M", "stratum": "made"},
+        {"clip": "g/3", "task": "event", "answer": "B"},
+        {"clip": "g/3", "task": "result", "answer": "X", "stratum": "missed_no_rebound"},
+        {"clip": "g/4", "task": "event", "answer": "A,D"},
+        {"clip": "g/4", "task": "result", "answer": "M", "stratum": "made"},
+    ]
+    rule = rebound_rule(rows)
+    assert rule["n"] == 4
+    assert rule["exact"] == pytest.approx(0.5)
+    assert rule["per_stratum"] == {"made": 0.5, "missed_no_rebound": 0.0, "missed_rebound": 1.0}
+
+
+def test_rebound_rule_skips_a_clip_with_no_event_answer():
+    rows = [
+        {"clip": "g/1", "task": "event", "answer": "A"},
+        {"clip": "g/1", "task": "result", "answer": "M", "stratum": "made"},
+        {"clip": "g/2", "task": "result", "answer": "M", "stratum": "made"},
+    ]
+    assert rebound_rule(rows)["n"] == 1
+
+
+def test_rebound_rule_is_none_without_shots():
+    assert rebound_rule([{"clip": "g/1", "task": "event", "answer": "D"}]) is None

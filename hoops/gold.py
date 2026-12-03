@@ -1,6 +1,6 @@
 """The blind gold set: a seeded draw of eval-game shot clips, frozen in ``gold_clips.json`` before anyone labels it.
 
-It is used once, to admit or reject the teacher's labels and to score the final model; nothing is tuned on it.
+It is used once, to score the final model; nothing is trained on it, tuned on it or admitted by it.
 """
 
 from pathlib import Path

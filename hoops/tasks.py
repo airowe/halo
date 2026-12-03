@@ -9,9 +9,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from hoops.bard import Clip
-from hoops.frames import FRAMES_PER_ROW
 
-FRAMES_INTRO = f"These are {FRAMES_PER_ROW} frames, in order, from one basketball broadcast clip."
 # Adam's definition (2026-11-25), quoted verbatim wherever a contest label is asked for: teacher, gold page, training.
 CONTEST_DEFINITION = (
     "contested = a defender is holding a hand up with a real chance to disrupt or change the shot; otherwise open."
@@ -50,6 +48,12 @@ def chat_messages(prompt: str, answer: str | None, n_images: int) -> list[dict[s
     return [user] if answer is None else [user, {"role": "assistant", "content": answer}]
 
 
+def ask(task: "Task", clip: Clip | None, answer: str, n_images: int) -> list[dict[str, Any]]:
+    """The task's question about a row of ``n_images`` frames, and its answer."""
+    intro = f"These are {n_images} frames, in order, from one basketball broadcast clip."
+    return chat_messages(f"{intro} {task.prompt(clip)}", answer, n_images)
+
+
 def _letters(allowed: str) -> Callable[[str], str | None]:
     pattern = re.compile(rf"\b([{allowed}])\b")
 
@@ -80,7 +84,7 @@ _EVENT_MENU = ", ".join(f"{letter} {name}" for letter, name in EVENT_LETTERS.val
 EVENT = Task(
     name="event",
     prompt=lambda clip: (
-        f"{FRAMES_INTRO} Which of these actions happen in the clip? {_EVENT_MENU}. Answer with every letter that "
+        f"Which of these actions happen in the clip? {_EVENT_MENU}. Answer with every letter that "
         "applies, in alphabetical order, separated by commas, and nothing else."
     ),
     label=_event_label,
@@ -115,7 +119,7 @@ def _result_stratum(clip: Clip) -> str | None:
 RESULT = Task(
     name="result",
     prompt=lambda clip: (
-        f"{FRAMES_INTRO} The clip has one field-goal attempt. Was it made or missed? Answer M for made or X for "
+        "The clip has one field-goal attempt. Was it made or missed? Answer M for made or X for "
         "missed, and nothing else."
     ),
     label=_result_label,
@@ -142,7 +146,7 @@ def _actor_label(clip: Clip) -> str | None:
 ACTOR = Task(
     name="actor",
     prompt=lambda clip: (
-        f"{FRAMES_INTRO} One player makes a {EVENT_LETTERS[clip.actions[0].action][1]} in this clip. Give that "
+        f"One player makes a {EVENT_LETTERS[clip.actions[0].action][1]} in this clip. Give that "
         "player's jersey number and jersey colour as '<number> <colour>', for example '23 white', with the colour "
         f"one of {', '.join(JERSEY_COLOURS)}, and nothing else."
     ),
@@ -152,8 +156,35 @@ ACTOR = Task(
     classes=(),
 )
 
+# Every training row asks one of these, and BARD labels all three.
 TASKS = (EVENT, RESULT, ACTOR)
-TASKS_BY_NAME = {task.name: task for task in TASKS}
+
+CATCH = Task(
+    name="catch",
+    prompt=lambda clip: (
+        "The clip has one field-goal attempt. Did the shooter shoot straight off a catch, or off the dribble? Answer A "
+        "if the shooter caught the ball and shot without dribbling, or B if the shooter dribbled before the shot, and "
+        "nothing else."
+    ),
+    label=lambda clip: None,
+    parse=_one_letter("AB"),
+    answer_regex="[AB]",
+    classes=("A", "B"),
+)
+CONTEST = Task(
+    name="contest",
+    prompt=lambda clip: (
+        f"The clip has one field-goal attempt. Was the shot contested or open? Definition: {CONTEST_DEFINITION} Answer C "
+        "if contested or O if open, and nothing else."
+    ),
+    label=lambda clip: None,
+    parse=_one_letter("CO"),
+    answer_regex="[CO]",
+    classes=("C", "O"),
+)
+# Test questions only: BARD labels neither, and the hand labels of the eval games score the final model once.
+HAND_TASKS = (CATCH, CONTEST)
+TASKS_BY_NAME = {task.name: task for task in (*TASKS, *HAND_TASKS)}
 
 
 @dataclass(frozen=True)

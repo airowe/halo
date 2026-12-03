@@ -3,7 +3,7 @@
 from collections import defaultdict
 from statistics import mean
 
-from hoops.tasks import TASKS_BY_NAME, Task
+from hoops.tasks import EVENT_LETTERS, TASKS_BY_NAME, Task
 
 
 def _members(answer: str | None) -> set[str]:
@@ -53,3 +53,14 @@ def evaluate(rows: list[dict], outputs: list[str]) -> dict[str, dict]:
         per_stratum = {stratum: mean(hits) for stratum, hits in sorted(strata.items())}
         reports[name] |= {"per_stratum": per_stratum, "stratified": mean(per_stratum.values())}
     return reports
+
+
+def rebound_rule(rows: list[dict]) -> dict | None:
+    """What "a rebound is listed, so it missed" scores on the ``result`` rows, from each clip's ``event`` answer and no
+    picture; ``None`` without a shot. A model that only learned which clips hold a rebound scores like this."""
+    events = {row["clip"]: row["answer"].split(",") for row in rows if row["task"] == "event"}
+    shots = [row for row in rows if row["task"] == "result" and row["clip"] in events]
+    if not shots:
+        return None
+    rebound = EVENT_LETTERS["Rebound"][0]
+    return evaluate(shots, ["X" if rebound in events[row["clip"]] else "M" for row in shots])["result"]

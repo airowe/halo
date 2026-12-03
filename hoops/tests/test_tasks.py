@@ -7,6 +7,7 @@ from hoops.tasks import (
     ACTOR,
     CONTEST_DEFINITION,
     EVENT,
+    HAND_TASKS,
     JERSEY_COLOURS,
     RESULT,
     TASKS,
@@ -199,3 +200,13 @@ def test_answer_pattern_refuses_off_format_text(task, text):
 def test_actor_prompt_lists_every_colour():
     prompt = ACTOR.prompt(_clip(MADE_TWO))
     assert all(colour in prompt for colour in JERSEY_COLOURS)
+
+
+def test_hand_tasks_are_catch_and_contest_and_take_no_label_from_bard():
+    assert [task.name for task in HAND_TASKS] == ["catch", "contest"]
+    assert not set(HAND_TASKS) & set(TASKS)
+    assert all(task.label(_clip(*actions)) is None for task in HAND_TASKS for actions in LABELLED_CLIPS)
+
+
+def test_the_contest_task_quotes_the_definition_verbatim():
+    assert CONTEST_DEFINITION in HAND_TASKS[1].prompt(_clip(MADE_TWO))

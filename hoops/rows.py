@@ -1,15 +1,16 @@
 """A clip's training rows, one per task that labels it, and the forms a row is written in."""
 
 import json
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
 from hoops.bard import BARD_REVISION, Clip, Split
-from hoops.tasks import TASKS, chat_messages
+from hoops.tasks import TASKS, ask
 
 
 def rows_for_clip(
-    clip: Clip, split: Split, frame_indices: tuple[int, ...], frames: list[Path]
+    clip: Clip, split: Split, layout: str, frame_indices: tuple[int, ...], frames: list[Path]
 ) -> list[dict[str, Any]]:
     """Halo SFT rows: ``messages`` with one image placeholder per frame, and ``images`` the frame files in order."""
     rows = []
@@ -25,13 +26,22 @@ def rows_for_clip(
                 "task": task.name,
                 "answer": answer,
                 "stratum": task.stratum(clip),
+                "layout": layout,
                 "frame_indices": list(frame_indices),
                 "bard_revision": BARD_REVISION,
-                "messages": chat_messages(task.prompt(clip), answer, n_images=len(frames)),
+                "messages": ask(task, clip, answer, n_images=len(frames)),
                 "images": [str(path) for path in frames],
             }
         )
     return rows
+
+
+def require_training_rows(rows: Iterable[dict[str, Any]]) -> None:
+    """Raises unless every row asks a ``TASKS`` question about a train-game clip."""
+    allowed = {task.name for task in TASKS}
+    found = {(row["task"], row["split"]) for row in rows}
+    if wrong := sorted(pair for pair in found if pair[0] not in allowed or pair[1] != "train"):
+        raise ValueError(f"a training file holds only {sorted(allowed)} rows from train games, not {wrong}")
 
 
 def public_reference(row: dict[str, Any]) -> dict[str, Any]:

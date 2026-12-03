@@ -11,10 +11,9 @@ from pathlib import Path
 
 from PIL import Image
 
-FRAMES_PER_ROW = 8
 # Qwen3.5 merges 2x2 patches of 16 px into one vision token, so a frame costs (w/32)*(h/32) tokens.
 PATCH_PIXELS = 32
-# 672x384 on BARD's 720p: 252 tokens a frame, about 2k for an 8-frame row.
+# 672x384 on BARD's 720p: 252 tokens a frame.
 MAX_PIXELS = 672 * 384
 JPEG_QUALITY = 2
 # Debian's ffmpeg refuses a sum nested past about 100 terms.
@@ -23,7 +22,7 @@ SELECT_GROUP = 50
 LOAD_WORKERS = 32
 
 
-def sample_indices(n_frames: int, k: int = FRAMES_PER_ROW) -> tuple[int, ...]:
+def sample_indices(n_frames: int, k: int) -> tuple[int, ...]:
     """The centre frame of each of ``k`` equal segments: BARD labels a whole clip, with no time for its actions."""
     if n_frames < k:
         raise ValueError(f"a clip of {n_frames} frames cannot give {k} distinct frames")

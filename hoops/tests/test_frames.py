@@ -4,7 +4,6 @@ import pytest
 from PIL import Image
 
 from hoops.frames import (
-    FRAMES_PER_ROW,
     MAX_PIXELS,
     PATCH_PIXELS,
     SELECT_GROUP,
@@ -15,6 +14,7 @@ from hoops.frames import (
 )
 
 BARD_CLIP_FRAMES = 555
+FRAMES = 8
 
 
 def test_sample_indices_takes_segment_centres():
@@ -22,17 +22,17 @@ def test_sample_indices_takes_segment_centres():
 
 
 def test_sample_indices_spans_a_bard_clip():
-    indices = sample_indices(BARD_CLIP_FRAMES)
-    assert len(indices) == FRAMES_PER_ROW
+    indices = sample_indices(BARD_CLIP_FRAMES, FRAMES)
+    assert len(indices) == FRAMES
     assert list(indices) == sorted(set(indices))
-    assert indices[0] < BARD_CLIP_FRAMES / FRAMES_PER_ROW < indices[1]
+    assert indices[0] < BARD_CLIP_FRAMES / FRAMES < indices[1]
     assert indices[-1] < BARD_CLIP_FRAMES
 
 
-@pytest.mark.parametrize("n_frames", [0, FRAMES_PER_ROW - 1])
+@pytest.mark.parametrize("n_frames", [0, FRAMES - 1])
 def test_sample_indices_refuses_short_clip(n_frames):
     with pytest.raises(ValueError, match="frames"):
-        sample_indices(n_frames)
+        sample_indices(n_frames, FRAMES)
 
 
 def test_fit_size_bard_720p():

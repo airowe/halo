@@ -18,8 +18,9 @@ from vllm.lora.request import LoRARequest
 from vllm.sampling_params import StructuredOutputsParams
 
 from hoops.chat import prefill_answer
-from hoops.frames import FRAMES_PER_ROW, MAX_PIXELS, load_rows
-from hoops.scoring import evaluate
+from hoops.frames import MAX_PIXELS, load_rows
+from hoops.score_mask import mask_score
+from hoops.scoring import evaluate, rebound_rule
 from hoops.tasks import TASKS_BY_NAME
 
 logger = logging.getLogger(__name__)
@@ -27,7 +28,7 @@ logger = logging.getLogger(__name__)
 MAX_MODEL_LEN = 8192
 MAX_ANSWER_TOKENS = 32
 MAX_LORA_RANK = 64
-# Rows per vLLM call: a row's 8 decoded frames hold about 6 MB, so the whole eval set at once would hold ~29 GB.
+# Rows per vLLM call: a row's 15 decoded frames hold about 12 MB, so the whole eval set at once would hold ~55 GB.
 CHUNK_ROWS = 512
 
 
@@ -56,6 +57,9 @@ def main() -> None:
     parser.add_argument("--tasks", nargs="+", help="score only these tasks")
     parser.add_argument("--limit", type=int, help="first N rows, for a quick check")
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument(
+        "--mask-score", action="store_true", help="cover the score graphic, to see how far answers lean on it"
+    )
     parser.add_argument("--free", action="store_true", help="decode without the answer patterns")
     parser.add_argument(
         "--answer-prefix",
@@ -78,7 +82,7 @@ def main() -> None:
     llm = LLM(
         model=args.model,
         max_model_len=MAX_MODEL_LEN,
-        limit_mm_per_prompt={"image": FRAMES_PER_ROW},
+        limit_mm_per_prompt={"image": max(len(row["images"]) for row in rows)},
         mm_processor_kwargs=args.processor_kwargs,
         enable_lora=args.adapter is not None,
         max_lora_rank=MAX_LORA_RANK,
@@ -91,6 +95,11 @@ def main() -> None:
     for start in range(0, len(rows), CHUNK_ROWS):
         chunk = rows[start : start + CHUNK_ROWS]
         frames = load_rows([row["images"] for row in chunk])
+        if args.mask_score:
+            frames = [
+                [mask_score(frame, row["game"]) for frame in row_frames]
+                for row, row_frames in zip(chunk, frames, strict=True)
+            ]
         outputs = llm.chat(
             [_conversation(row, row_frames) for row, row_frames in zip(chunk, frames, strict=True)],
             [_sampling(row["task"], free=args.free) for row in chunk],
@@ -109,15 +118,16 @@ def main() -> None:
         "seed": args.seed,
         "decoding": "free" if args.free else "answer_regex",
         "answer_prefix": args.answer_prefix,
+        "score_masked": args.mask_score,
         "tasks": evaluate(rows, texts),
+        "rebound_rule": rebound_rule(rows),
     }
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(report, indent=2) + "\n")
     with args.out.with_suffix(".outputs.jsonl").open("w") as handle:
         for row, text in zip(rows, texts, strict=True):
-            handle.write(
-                json.dumps({"clip": row["clip"], "task": row["task"], "answer": row["answer"], "output": text})
-            )
+            kept = {key: row[key] for key in ("clip", "task", "answer", "stratum")}
+            handle.write(json.dumps({**kept, "output": text}))
             handle.write("\n")
     logger.info("%s", json.dumps(report["tasks"], indent=2))
     logger.info("report and outputs written")
