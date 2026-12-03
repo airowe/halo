@@ -56,6 +56,33 @@ touch, bounces, release, shooter and nearest defender. 15 clips were marked twic
 The pass marks in `admit` were written before this. They are set again once the human marks are in, before any method is
 scored.
 
+### Do we need keypoint data?
+
+Not for now. Two ready-made pose models, ViTPose+ huge and RTMPose-x, ran on a Mac on the frame each marker chose as the
+release, inside the marker's boxes for the shooter and the nearest defender. The wrist checked is the one that matters for a
+contest: the shooter's hand on the ball and the defender's higher visible hand. It counts as right if it lies within a hand's
+length of the real one.
+
+| Wrist right | ViTPose+ | Makes | Misses | RTMPose | Makes | Misses |
+|---|---|---|---|---|---|---|
+| Shooter | 48/50 | 31/31 | 17/19 | 46/50 | 30/31 | 16/19 |
+| Nearest defender | 45/48 | 28/29 | 17/19 | 43/48 | 27/29 | 16/19 |
+
+Two clips have no nearest defender. A wrist that could not be judged counts as not right. One AI checker judged the drawings
+once, with the skeletons visible, so the counts are a first look.
+
+- **The errors are mostly overlapping bodies.** The usual mistake is giving one player the other's arm. Hidden arms and heavy
+  blur account for the rest.
+- **A simple check catches them.** Answer "unknown" when the two models disagree, the score is low, or both players get the
+  same wrist. On these clips that leaves no wrong wrist, but it keeps only 44 of 50 shooters and 32 of 48 defenders. The
+  limits were chosen after seeing these clips, so they need new ones.
+- **Finding the player matters more than the pose.** A general person detector missed the shooter in at least 6 of 50 clips,
+  mostly players in the air. The basketball detector already used here found 50 of 50 shooters and 47 of 48 defenders.
+
+This says the hands can be located. It does not say that their position gives the contest answer, or that the release can be
+found automatically. If new clips show more errors, the first data to add is TrackID3x3 (CC BY 4.0, 3x3 basketball with 10
+body points) with hand-marked BARD wrists.
+
 ## The model
 
 1. **A shot has a before and an after, split at the release.** Both answers are settled before the ball goes in or out. The
