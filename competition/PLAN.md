@@ -65,6 +65,9 @@ With reasoning on, GLM and Nemotron gave the same catch or dribble answer on 25 
 catches, 17 of 18 dribbles). That pairing was picked after seeing the results, so it needs fresh clips before it counts. The
 50 labels stay outside this repository.
 
+A second test on Dec 3 packed the frames around the shot. No model passed both questions:
+[Close-up test](SHOT_LABELS.md#close-up-test-of-hosted-models).
+
 **Gold set.** Adam labelled 200 field goals from the eval games (`hoops/gold_clips.json`, drawn before any training) for
 catch or dribble and contested or open, finished Dec 2. The labels stay outside this repository. They are used once, for
 the final report, and never for tuning or for admitting teacher labels.

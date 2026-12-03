@@ -104,6 +104,29 @@ The first-touch and release times, and the shooter's box for the close-ups, come
 never train anything. A real pipeline would not have them. These 50 clips have already been used for development, so a pass
 means only that a model is worth checking on fresh clips.
 
+**Result: no model passes both questions, and the one pass does not hold up.** All runs together cost $3.59 at list price.
+
+| | Catch/dribble | catch / dribble | Makes | Misses | Contest | contested / open | Makes | Misses | Cost |
+|---|---|---|---|---|---|---|---|---|---|
+| GLM-5.3 Flash | **45/50** | 20/24, 25/26 | 28/31 | 17/19 | 42/50 | 35/38, 7/12 | 27/31 | 15/19 | $0.31 |
+| Qwen3.8-27B | 36/50 | 17/24, 19/26 | 22/31 | 14/19 | 40/50 | 32/38, 8/12 | 25/31 | 15/19 | $0.50 |
+| Qwen3.5-397B-A17B | 40/50 | 17/24, 23/26 | 22/31 | 18/19 | 40/50 | 32/38, 8/12 | 25/31 | 15/19 | $1.90 |
+| Inkling 2 Small | 39/50 | 18/24, 21/26 | 25/31 | 14/19 | 41/50 | 33/38, 8/12 | 26/31 | 15/19 | $0.60 |
+| Control: window length, no picture | 45/50 | 19/24, 26/26 | 28/31 | 17/19 | | | | | |
+| Always the commoner answer | 26/50 | 0/24, 26/26 | 16/31 | 10/19 | 38/50 | 38/38, 0/12 | 22/31 | 16/19 | |
+| Earlier whole-clip run, GLM-5.3 Flash | 39/50 | 20/24, 19/26 | | | 38/50 | 33/38, 5/12 | | | $0.21 |
+
+- **The control ties GLM.** Calling a shot a catch when first touch to release is 1.0 s or less also gets 45 of 50. The window
+  itself carries the answer, so GLM's pass does not show that it saw the dribble.
+- **Without that hint GLM falls below the mark.** Added after seeing the table: GLM watched the last 4 s before the release of
+  every clip, whenever the first touch was. It got 42 of 50 (22/24 catches, 20/26 dribbles), 29 of 31 makes but 13 of 19 misses,
+  for another $0.28.
+- **Contest fails for every model.** Each gets 7 or 8 of the 12 open shots. Of the 3 open misses, none gets more than one.
+- **What is worth a fresh-clip check:** GLM-5.3 Flash on catch or dribble only, beside the timing rule, with release times found
+  automatically. Nothing is worth one for contest.
+
+These scores use Adam's first labels and the AI markers' timing. They are checked again when Adam's own marks are in.
+
 ## The model
 
 1. **A shot has a before and an after, split at the release.** Both answers are settled before the ball goes in or out. The
