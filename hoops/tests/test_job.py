@@ -41,6 +41,12 @@ def test_a_split_without_rows_is_not_packed(tmp_path):
         job.pack(tmp_path, "dev", tmp_path / "dev.tar")
 
 
+def test_the_build_is_not_sized_by_the_hosts_processors(monkeypatch):
+    # A container on a shared host sees all of the host's processors, not its own share.
+    monkeypatch.setattr(job.os, "cpu_count", lambda: 192)
+    assert job.parser().parse_args(["build", "--split", "dev"]).workers == job.BUILD_WORKERS
+
+
 @pytest.mark.parametrize(("limit", "archive"), [(None, "train.tar"), (2, "train-first2.tar")])
 def test_a_limited_build_never_takes_the_full_builds_place(tmp_path, monkeypatch, limit, archive):
     bard = tmp_path / "bard"

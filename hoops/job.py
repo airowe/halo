@@ -45,6 +45,8 @@ BARD = WORK / "bard"
 # The row preparation and the training run must agree on it: the cache is one file per worker. A worker peaks at about
 # 4 GB, so 16 fit a 128 GB host.
 ROW_WORKERS = 16
+# Two per processor of an 8-processor machine: half of a clip's time is its download.
+BUILD_WORKERS = 16
 CHECK_STEPS = 20
 CHECK_ROWS = CHECK_STEPS * 16
 CHECK_MAX_LOSS_GAP = 0.02
@@ -225,7 +227,7 @@ def parser() -> argparse.ArgumentParser:
     steps = root.add_subparsers(dest="step", required=True)
     step = steps.add_parser("build")
     step.add_argument("--split", choices=get_args(Split), required=True)
-    step.add_argument("--workers", type=int, default=os.cpu_count())
+    step.add_argument("--workers", type=int, default=BUILD_WORKERS)
     step.add_argument("--limit", type=int, help="only each game's first N clips, to try the path")
     step = steps.add_parser("resume-check")
     step.add_argument("--model", required=True)

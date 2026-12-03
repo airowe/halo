@@ -16,6 +16,8 @@ PATCH_PIXELS = 32
 # 672x384 on BARD's 720p: 252 tokens a frame.
 MAX_PIXELS = 672 * 384
 JPEG_QUALITY = 2
+# Clips are cut many at a time, and ffmpeg otherwise starts a thread for every processor of the host.
+ONE_THREAD = ("-threads", "1")
 # Debian's ffmpeg refuses a sum nested past about 100 terms.
 SELECT_GROUP = 50
 # Frames sit on a network volume, where one read costs tens of milliseconds: read many at once.
@@ -84,8 +86,10 @@ def extract_frames(video: Path, indices: tuple[int, ...], size: tuple[int, int],
             "-v",
             "error",
             "-y",
+            *ONE_THREAD,
             "-i",
             str(video),
+            *ONE_THREAD,
             "-vf",
             f"select='{select_expression(indices)}',scale={size[0]}:{size[1]}:flags=bicubic",
             "-fps_mode",
