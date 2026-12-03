@@ -190,7 +190,7 @@ fails unless the learning rates match and the losses stay within 0.02. It has no
 | GPU | H200, $5.00 an hour; no B200 | B200 at $7.99 or H100 at $4.89; no H200 listed on demand |
 | Account | sign in with `hf auth login`, a positive credit balance | an account, a payment method, an SSH key |
 | Storage | a private bucket: `hf buckets create halo-hoops --private` | two folders on the machine's disk; copy the store off before deleting the machine |
-| Code | `hf` uploads the folder to a private bucket and mounts it | copy the folder over, pass `--code` |
+| Code | the first printed command copies it to a folder of the same bucket, the second mounts it | copy the folder over, pass `--code` |
 | Disk | the machine's own 3 TB | about 600 GB free for all three layouts |
 | Time limit | 30 minutes unless set; the printed command sets it | none: it bills until somebody ends it |
 | Images | pulls the public ones | Docker with the NVIDIA runtime, then the same images |

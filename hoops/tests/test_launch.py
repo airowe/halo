@@ -54,8 +54,16 @@ def test_scoring_runs_on_vllm_and_building_needs_no_gpu():
     build = launch.hf_command(CODE, "me/hoops", "build", ["--split", "dev"])
     assert launch.VLLM_IMAGE in score
     assert score[score.index("--flavor") + 1] == "h200"
-    assert build[build.index("--flavor") + 1] == "cpu-performance"
+    assert build[build.index("--flavor") + 1] == "cpu-upgrade"
     assert "--gpus" not in launch.docker_command(CODE, "H200", Path("/s"), Path("/w"), "build", ["--split", "dev"])
+
+
+def test_the_code_travels_through_the_one_named_bucket():
+    # A local folder passed to ``-v`` would make Hugging Face create a second bucket.
+    command = launch.hf_command(CODE, "me/hoops", "train", TRAIN)
+    mounts = [value for flag, value in zip(command, command[1:], strict=False) if flag == "-v"]
+    assert mounts == [f"hf://buckets/me/hoops/code/code:{launch.CODE}:ro", f"hf://buckets/me/hoops:{job.STORE}"]
+    assert launch.hf_code_command(CODE, "me/hoops")[-2:] == ["/code", "hf://buckets/me/hoops/code/code"]
 
 
 def test_every_hugging_face_step_sets_its_timeout():

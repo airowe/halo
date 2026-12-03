@@ -102,12 +102,17 @@ def unpack(archive: Path, bard: Path) -> None:
         tar.extractall(bard, filter="data")
 
 
-def build(split: str, workers: int) -> None:
-    """Cut a split's clips into every layout's frames."""
-    command = _module("hoops.build_rows", "build", "--root", BARD, "--games", split, "--workers", workers)
+def build(split: str, workers: int, limit: int | None = None) -> None:
+    """Cut a split's clips into every layout's frames. A build of each game's first ``limit`` clips is stored under its
+    own name, so it never takes the full one's place."""
+    command = _module(
+        "hoops.build_rows", "build", "--root", BARD, "--games", split, "--workers", workers, "--discard-videos"
+    )
+    if limit:
+        command += ["--limit", str(limit)]
     _run(command, Path("build", f"{split}.log"))
     _run(_module("hoops.build_rows", "merge", "--root", BARD), Path("build", f"{split}-merge.log"))
-    pack(BARD, split, STORE / "bard" / f"{split}.tar")
+    pack(BARD, split, STORE / "bard" / (f"{split}-first{limit}.tar" if limit else f"{split}.tar"))
 
 
 def _halo_env() -> dict[str, str]:
@@ -214,6 +219,7 @@ def parser() -> argparse.ArgumentParser:
     step = steps.add_parser("build")
     step.add_argument("--split", choices=get_args(Split), required=True)
     step.add_argument("--workers", type=int, default=os.cpu_count())
+    step.add_argument("--limit", type=int, help="only each game's first N clips, to try the path")
     step = steps.add_parser("resume-check")
     step.add_argument("--model", required=True)
     step.add_argument("--layout", choices=list(LAYOUTS), default="even8")

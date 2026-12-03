@@ -47,6 +47,17 @@ def test_each_layout_gets_its_own_rows_over_one_decode(root):
             assert [image.split("/")[-1] for image in row["images"]] == [f"{index}.jpg" for index in wanted[name]]
 
 
+@pytest.mark.parametrize("discard", [True, False])
+def test_a_video_is_deleted_once_its_frames_are_cut_only_when_asked(root, discard):
+    path, _ = root
+    video = path / GAMES["dev"] / "1.mp4"
+    video.parent.mkdir(parents=True)
+    video.write_text("video")
+    build_rows.build(path, [GAMES["dev"]], ["even8"], limit=None, workers=1, discard_videos=discard)
+    assert video.exists() != discard
+    assert _rows(path, "even8", GAMES["dev"])
+
+
 def test_merge_joins_each_layout_per_split(root):
     path, _ = root
     build_rows.build(path, list(GAMES.values()), ["even8", "late15"], limit=None, workers=1)
@@ -64,7 +75,7 @@ def test_merge_joins_each_layout_per_split(root):
 def test_a_failed_download_is_tried_three_times(monkeypatch, failures, recovers):
     calls = []
 
-    def flaky(clip, root, layouts):
+    def flaky(clip, root, layouts, discard_video):
         calls.append(clip)
         if len(calls) <= failures:
             raise OSError("connection reset")
@@ -74,8 +85,8 @@ def test_a_failed_download_is_tried_three_times(monkeypatch, failures, recovers)
     monkeypatch.setattr(build_rows, "RETRY_SECONDS", 0)
     clip = SimpleNamespace(clip_id="game/1")
     if recovers:
-        assert build_rows._clip_rows_retrying(clip, Path(), []) == ["row"]
+        assert build_rows._clip_rows_retrying(clip, Path(), [], False) == ["row"]
     else:
         with pytest.raises(OSError, match="connection reset"):
-            build_rows._clip_rows_retrying(clip, Path(), [])
+            build_rows._clip_rows_retrying(clip, Path(), [], False)
     assert len(calls) == 3

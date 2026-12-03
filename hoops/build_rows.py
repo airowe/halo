@@ -37,13 +37,15 @@ def _download(filename: str, root: Path) -> Path:
     )
 
 
-def _clip_rows(clip: Clip, root: Path, layouts: list[str]) -> list[dict]:
+def _clip_rows(clip: Clip, root: Path, layouts: list[str], discard_video: bool) -> list[dict]:
     """The clip's rows under every layout, all cut in one decode."""
     video = _download(clip.path, root)
     n_frames, width, height = probe_video(video)
     chosen = {layout: LAYOUTS[layout].indices(n_frames) for layout in layouts}
     union = tuple(sorted({index for indices in chosen.values() for index in indices}))
     paths = extract_frames(video, union, fit_size(width, height), root / "frames" / clip.clip_id)
+    if discard_video:
+        video.unlink()
     frame = dict(zip(union, paths, strict=True))
     split = load_split().split_of(clip)
     return [
@@ -53,15 +55,15 @@ def _clip_rows(clip: Clip, root: Path, layouts: list[str]) -> list[dict]:
     ]
 
 
-def _clip_rows_retrying(clip: Clip, root: Path, layouts: list[str]) -> list[dict]:
+def _clip_rows_retrying(clip: Clip, root: Path, layouts: list[str], discard_video: bool) -> list[dict]:
     """One failed download among thousands must not cost the whole build."""
     for attempt in range(1, ATTEMPTS):
         try:
-            return _clip_rows(clip, root, layouts)
+            return _clip_rows(clip, root, layouts, discard_video)
         except Exception as error:  # noqa: BLE001 - the last attempt raises
             logger.warning("%s failed on attempt %d: %r", clip.clip_id, attempt, error)
             time.sleep(RETRY_SECONDS)
-    return _clip_rows(clip, root, layouts)
+    return _clip_rows(clip, root, layouts, discard_video)
 
 
 def _write_jsonl(path: Path, rows: list[dict]) -> None:
@@ -69,7 +71,9 @@ def _write_jsonl(path: Path, rows: list[dict]) -> None:
     path.write_text("".join(json.dumps(row) + "\n" for row in rows))
 
 
-def build(root: Path, games: list[str], layouts: list[str], limit: int | None, workers: int) -> None:
+def build(
+    root: Path, games: list[str], layouts: list[str], limit: int | None, workers: int, discard_videos: bool = False
+) -> None:
     dropped = load_split().dropped_clips
     clips = [clip for clip in load_clips(_download(LABELS_FILE, root)) if clip.clip_id not in dropped]
     known = {clip.game for clip in clips}
@@ -81,7 +85,9 @@ def build(root: Path, games: list[str], layouts: list[str], limit: int | None, w
         rows, failed = [], []
         # Each clip's work is a download and an ffmpeg process.
         with ThreadPoolExecutor(workers) as pool:
-            futures = {clip: pool.submit(_clip_rows_retrying, clip, root, layouts) for clip in game_clips}
+            futures = {
+                clip: pool.submit(_clip_rows_retrying, clip, root, layouts, discard_videos) for clip in game_clips
+            }
             for clip, future in futures.items():
                 try:
                     rows.extend(future.result())
@@ -124,6 +130,9 @@ def main() -> None:
     build_parser.add_argument("--layouts", nargs="+", choices=list(LAYOUTS), default=list(LAYOUTS))
     build_parser.add_argument("--limit", type=int, help="first N labelled clips per game, for a quick run")
     build_parser.add_argument("--workers", type=int, default=8)
+    build_parser.add_argument(
+        "--discard-videos", action="store_true", help="delete each clip once its frames are cut; they total 105 GB"
+    )
     merge_parser = sub.add_parser("merge")
     merge_parser.add_argument("--root", type=Path, required=True)
     args = parser.parse_args()
@@ -132,7 +141,7 @@ def main() -> None:
         split = load_split()
         named = {"train": split.train_games, "dev": split.dev_games, "eval": split.eval_games}
         games = sorted({game for name in args.games for game in named.get(name, [name])})
-        build(args.root, games, args.layouts, args.limit, args.workers)
+        build(args.root, games, args.layouts, args.limit, args.workers, args.discard_videos)
     else:
         merge(args.root)
 

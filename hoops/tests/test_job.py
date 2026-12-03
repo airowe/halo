@@ -41,6 +41,19 @@ def test_a_split_without_rows_is_not_packed(tmp_path):
         job.pack(tmp_path, "dev", tmp_path / "dev.tar")
 
 
+@pytest.mark.parametrize(("limit", "archive"), [(None, "train.tar"), (2, "train-first2.tar")])
+def test_a_limited_build_never_takes_the_full_builds_place(tmp_path, monkeypatch, limit, archive):
+    bard = tmp_path / "bard"
+    build_split(bard, "train")
+    commands = []
+    monkeypatch.setattr(job, "BARD", bard)
+    monkeypatch.setattr(job, "STORE", tmp_path / "store")
+    monkeypatch.setattr(job, "_run", lambda command, log: commands.append(command))
+    job.build("train", workers=1, limit=limit)
+    assert [path.name for path in (tmp_path / "store" / "bard").iterdir()] == [archive]
+    assert ("--limit" in commands[0]) == (limit is not None)
+
+
 @pytest.mark.parametrize(
     ("task", "split"), [("catch", "train"), ("contest", "train"), ("event", "eval"), ("event", "dev")]
 )

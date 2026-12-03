@@ -1,4 +1,4 @@
-"""Print the command that runs one ``hoops.job`` step on Hugging Face Jobs or on a Docker host. It starts nothing.
+"""Print the commands that run one ``hoops.job`` step on Hugging Face Jobs or on a Docker host. It starts nothing.
 
     python3 -m hoops.launch hf --bucket NAME/halo-hoops build --split train
     python3 -m hoops.launch docker --gpu B200 --store /data/store --work /data/work train --model ... --layout ... --run ...
@@ -32,8 +32,8 @@ HALO_IMAGES = {
 }
 
 # Hugging Face Jobs stops a job at its timeout, 30 minutes unless set, and bills by the minute.
-HF_CPU, HF_GPU = "cpu-performance", "h200"
-HF_TIMEOUTS = {"build": "3h", "resume-check": "1h", "train": "6h", "score": "2h"}
+HF_CPU, HF_GPU = "cpu-upgrade", "h200"
+HF_TIMEOUTS = {"build": "6h", "resume-check": "40m", "train": "6h", "score": "2h"}
 
 
 def export_code(repo: Path, bundles: Path) -> Path:
@@ -63,12 +63,21 @@ def _image(step: str, gpu: str) -> str:
     return {"build": BUILD_IMAGE, "score": VLLM_IMAGE}.get(step, HALO_IMAGES[gpu])
 
 
+def _bucket_code(code: Path, bucket: str) -> str:
+    return f"hf://buckets/{bucket}/code/{code.name}"
+
+
+def hf_code_command(code: Path, bucket: str) -> list[str]:
+    """Puts the code in the bucket the job already uses: ``-v`` on a local folder would create a second bucket."""
+    return ["hf", "buckets", "sync", str(code), _bucket_code(code, bucket)]
+
+
 def hf_command(code: Path, bucket: str, step: str, step_args: list[str]) -> list[str]:
     return [
         "hf", "jobs", "run", "--detach", "--name", f"hoops-{step}",
         "--flavor", HF_CPU if step == "build" else HF_GPU, "--timeout", HF_TIMEOUTS[step],
         "--secrets", "HF_TOKEN", "--env", "PYTHONDONTWRITEBYTECODE=1",
-        "-v", f"{code}:{CODE}:ro", "-v", f"hf://buckets/{bucket}:{job.STORE}",
+        "-v", f"{_bucket_code(code, bucket)}:{CODE}:ro", "-v", f"hf://buckets/{bucket}:{job.STORE}",
         _image(step, "H200"), "bash", "-c", _inside(step, step_args),
     ]  # fmt: skip
 
@@ -100,10 +109,10 @@ def main() -> None:
     step, *step_args = args.step
     code = args.code or export_code(REPO, BUNDLES)
     if args.host == "hf":
-        command = hf_command(code, args.bucket, step, step_args)
+        commands = [hf_code_command(code, args.bucket), hf_command(code, args.bucket, step, step_args)]
     else:
-        command = docker_command(code, args.gpu, args.store, args.work, step, step_args)
-    sys.stdout.write(shlex.join(command) + "\n")
+        commands = [docker_command(code, args.gpu, args.store, args.work, step, step_args)]
+    sys.stdout.write("".join(shlex.join(command) + "\n" for command in commands))
 
 
 if __name__ == "__main__":
