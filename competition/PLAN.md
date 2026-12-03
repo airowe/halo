@@ -4,8 +4,14 @@ Working plan for the entry; `SUBMISSION.md` is the one-page description judges r
 
 ## Goal
 
-One Qwen3.5 model, LoRA SFT in Halo on public data only, that reads 8 frames of a basketball broadcast clip and
-answers short questions about it. Qwen3.5-4B trains alongside; whichever holds up ships.
+One Qwen3.5 model, LoRA SFT in Halo on public data only, that reads frames of a basketball broadcast clip and answers three
+questions about it: what happened, whether the shot went in, and who acted. Qwen3.5-4B trains alongside; whichever holds up
+ships.
+
+**Scope (Adam, Dec 3): BARD's three questions only.** This replaces the plan for one model with five tasks. Catch or dribble
+and contested or open stay as test questions: they train nothing, and are scored against Adam's 200 hand labels once, at the
+end. Work on labelling them has stopped. Its results, all negative for training, are kept below and in
+[SHOT_LABELS.md](SHOT_LABELS.md).
 
 ## Data: BARD
 
@@ -13,8 +19,8 @@ answers short questions about it. Qwen3.5-4B trains alongside; whichever holds u
 
 - **Labels are per clip, not per moment.** Each clip lists its actions in order (1 to 5; 42% have 2 or more), each
   with type, made/missed for shots, assisted, the acting player's jersey number and colour, and an assister.
-  There are no action timestamps, so a row shows 8 frames spread evenly over the whole clip, not 2 fps around a
-  moment. A finer cut can come later from the on-screen game clock and NBA play-by-play.
+  There are no action timestamps, so a row shows frames placed by the clip's length and end
+  ([Frame layouts](#frame-layouts-the-comparison-to-run-next)), not around a known moment.
 - **Action counts** (all clips): 2PT 5,949, rebound 5,062, 3PT 4,509, free throw 2,589, foul 2,305, turnover 1,616,
   steal 953, block 512, violation 28.
 - **Made/missed**: 2PT 3,317 / 2,632, 3PT 1,658 / 2,851, free throws 2,008 / 581; made shots assisted 3,200 of 4,975.
@@ -39,11 +45,16 @@ answers short questions about it. Qwen3.5-4B trains alongside; whichever holds u
 | event | every clip without a Violation (28 clips in all, too rare to score) | sorted letters A–H | BARD |
 | result | clips with one field-goal attempt and no free throw | M / X | BARD |
 | actor | single-action clips | `<number> <colour>` | BARD |
-| catch | single-field-goal clips | A catch / B dribble | NVIDIA teacher, after a hand check |
-| contest | single-field-goal clips | C / O | NVIDIA teacher, after a hand check; definition `CONTEST_DEFINITION` (Adam, 2026-11-25), quoted verbatim |
 
-The NVIDIA model was fine-tuned only on questions built from BARD's labels, so its catch and contest answers are
-zero-shot. They train nothing until a hand check on training clips says they are usable.
+Two more are asked at the end only, on the 200 hand-labelled shots, and have no training rows. The row builder cannot make
+one, and a training run refuses a file that holds one (`require_training_rows`).
+
+| Task | Answer | Labels |
+|---|---|---|
+| catch | A catch / B dribble | Adam |
+| contest | C contested / O open | Adam; definition `CONTEST_DEFINITION` (Adam, 2026-11-25), quoted verbatim |
+
+## Labels tried for catch and contest: none usable
 
 **Hosted teachers (Dec 2): none passed, so they train nothing.** `hoops/hosted_teacher.py` asks an open-weight model the
 same two questions over Baseten's model API, with 40 frames a clip at 672x384 and the answer held to a JSON schema. Three
@@ -77,18 +88,122 @@ the final report, and never for tuning or for admitting teacher labels.
 | Path | What |
 |---|---|
 | `hoops/bard.py` | pinned revision, label parsing, frozen split |
-| `hoops/frames.py` | 8 evenly spaced frames, saved at 672x384 (252 vision tokens each) so train and eval see the same pixels |
-| `hoops/tasks.py` | each task's prompt, label rule and parser; teacher questions |
+| `hoops/layouts.py`, `hoops/frames.py` | which frames a row shows; frames saved at 672x384 (252 vision tokens each) so train and eval see the same pixels |
+| `hoops/tasks.py` | each task's prompt, label rule and parser |
+| `hoops/gold_rows.py` | the two hand-labelled questions, for the final report; its output stays outside this repository |
 | `hoops/rows.py`, `hoops/build_rows.py` | Halo rows (frame paths) and public references (clip + frame indices) |
-| `hoops/scoring.py`, `hoops/eval.py` | per task: exact match, per-class and balanced accuracy, unparsed rate; vLLM, greedy, thinking off |
+| `hoops/scoring.py`, `hoops/eval.py` | per task: exact match, per-class and balanced accuracy, unparsed rate, the rebound rule; vLLM, greedy, thinking off |
+| `hoops/score_mask.py`, `hoops/choose_layout.py` | covering the score graphic; the layout rule |
+| `hoops/job.py`, `hoops/launch.py` | the steps of a run, and the command that starts one on Hugging Face Jobs or a Docker host |
+| `hoops/checkpoints.py`, `hoops/recipe.py` | copying and restoring checkpoints; a run's copy of the recipe |
 | `hoops/teacher.py` | NVIDIA model on shot clips, resumable |
 | `hoops/hosted_teacher.py` | a hosted open-weight model on the 50 hand-check clips, resumable |
-| `hoops/modal_app.py` | build (CPU), train (Halo `blackwell-1.3.0` on a B200, or `hopper-1.3.0` on an H100), score (Halo `vllm-0.32.0-1.3.0`), teacher |
+| `hoops/modal_app.py` | no longer used (Adam, Dec 2); run 1 and the baselines ran on it: build (CPU), train (Halo `blackwell-1.3.0` on a B200, or `hopper-1.3.0` on an H100), score (Halo `vllm-0.32.0-1.3.0`), teacher |
 | `examples/sft/qwen3_5/qwen3.5-bard-lora.yaml` | the Halo recipe |
 
-Training on Modal runs this checkout's `halo/`, mounted at `/opt/halo` beside the image's own 1.3.0 copy; the job stops if
+Training runs this checkout's `halo/`, mounted at `/opt/halo` beside the image's own 1.3.0 copy; the job stops if
 `halo` imports from anywhere else. `base_commit` is Halo's `competition` at db5cca3f, merged Dec 2. Its `pyproject.toml`
 and `uv.lock` are still the image's.
+
+## Frame layouts: the comparison to run next
+
+Eight even frames are about a second apart, and Adam pointed out that they miss too much. A 4B is trained on each of three
+layouts (`hoops/layouts.py`), all cut from the same clips at 672x384. The late ones keep 2 frames before and 2 after a dense
+stretch from 7.5 to 2.0 seconds before the clip's end: on 48 of the 50 marked training clips the release falls 7.6 to 2.4
+seconds before the end, so packing the very last seconds would miss it. Shorter clips shrink the stretch in proportion.
+
+| | `even8` | `late12` | `late15` |
+|---|---|---|---|
+| Frames | 8 even | 2 + 8 + 2 | 2 + 11 + 2 |
+| Longest row, tokens (`max_length` 4096) | 2,124 | 3,141 | 3,903 |
+| Clips with no frame within 0.25 s of the release | 32 of 50 | 9 | 3 |
+| Clips with at most one frame from first touch to release | 28 of 50 | 17 | 12 |
+| Clips with at most one frame 0.5 to 2 s after the release | 38 of 50 | 4 | 2 |
+| Frames after the release, median (fewest) | 4 (2) | 6 (3) | 8 (3) |
+
+Fifteen is the most that fits. Tokens were counted by `hoops/check_lengths.py` on 127 rows from those 50 clips. The release
+and first-touch times are AI markers' marks; they placed the frames and train nothing.
+
+**Estimated time and price of one 4B epoch** (24,419 rows, 1,527 steps). These scale the measured 8-frame step times by
+tokens. Nothing has been timed at 12 or 15 frames, and no H200 has been timed at all, so its column uses the H100's time.
+Prices are Dec 3 list prices: $5.00 an hour for an H200 at Hugging Face Jobs, $7.99 for a B200 at Lambda, before tax.
+
+| | H200 | B200 |
+|---|---|---|
+| `even8` | 1.9 h, $10 | 0.9 h, $7 |
+| `late12` | 2.8 h, $14 | 1.3 h, $10 |
+| `late15` | 3.5 h, $18 | 1.6 h, $13 |
+| All three | 8.2 h, $41 | 3.8 h, $30 |
+| With setup, the resume check, dev scoring and frame building | about $65 | about $65 |
+
+**The rule, fixed before any run** (`hoops/choose_layout.py`). It reads the dev games only, on frames with the score graphic
+covered. A layout's score is the mean of event balanced accuracy, result accuracy over its three strata and actor exact match.
+`even8` holds the place. `late12`, then `late15`, each take it only with all three of:
+
+1. a gain of at least 2 points on the holder;
+2. a 95% interval above zero, from 2,000 resamples of the dev clips;
+3. no task more than 2 points lower.
+
+One seed per layout is a limit: the interval covers which clips were drawn, not how much training varies. Full epochs, not
+short ones, so the winner is a usable 4B. The 9B then trains once, on the winning layout, under its own approval.
+
+**Shortcuts to keep in view.** A result answer can be right without seeing the ball go in:
+
+- **The rebound rule.** "A rebound is listed, so it missed" scores 90.8% on single field goals. On shots that also have an
+  event row it scores 0.909 on train, 0.894 on dev and 0.909 on eval, and 0.667 over the three strata. Every report prints it
+  beside the model, and the stratified score is the one that counts.
+- **The score on screen.** In 23 of the 31 makes among the 50 clips, the score graphic gives the make away by the last frame
+  (a new score, "3-POINTER", "DUNK"), whatever the layout. It already shows in the second-last frame in about 10 of them
+  with `even8` and about 16 with the late layouts, so a late layout makes the shortcut easier. Judged by eye; misses were
+  not checked.
+- **How it is measured.** Each adapter answers dev twice, as is and with the graphic covered (`hoops/score_mask.py`, boxes
+  drawn by eye for the 5 dev and 9 eval games). The fall in recall on makes is how far it leans on the graphic. The graphic
+  names events too, so all three tasks are chosen on covered frames. A large fall would mean covering it in training as
+  well, which needs boxes for the 46 train games.
+- **Not covered:** the cut to a close-up of the scorer after a make, the shot clock resetting, and arena boards.
+
+**Old row files must not be mixed in.** The rows run 1 used held an older actor question, with no colour list, for 12 games:
+all 9 eval games, one dev game and two train games. The published actor baselines on the eval games used that wording. Every
+game is rebuilt from one commit, and the base models are scored again beside the adapter.
+
+## Running it: one set of steps, any host
+
+`hoops/job.py` holds the steps (`build`, `resume-check`, `train`, `score`), each one command in a container. They keep what
+must last under `/mnt/halo` and use `/work` for local disk. `hoops/launch.py` prints the command for a host and starts
+nothing. It ships committed files only.
+
+```bash
+python3 -m hoops.launch hf --bucket NAMESPACE/halo-hoops train --model Qwen/Qwen3.5-4B --layout late12 --run 4b-late12
+python3 -m hoops.launch docker --gpu B200 --store /data/store --work /data/work train --model Qwen/Qwen3.5-4B --layout late12 --run 4b-late12
+```
+
+Order: `build` for dev, then train; `resume-check`; `train` then `score --split dev` per layout; `choose_layout` on the three
+masked reports. A run can be scored only once it has reached its last step.
+
+**A stopped run goes on.** The recipe saves optimizer, scheduler and random state every 100 steps, and the job copies each
+finished checkpoint to the store. Running the same command again goes on from the newest one, so a stop costs at most 100
+steps plus setup. `resume-check` tests this on the GPU first: it trains 20 steps, trains the last 10 again from step 10, and
+fails unless the learning rates match and the losses stay within 0.02. It has not run yet.
+
+| | Hugging Face Jobs | Docker host such as Lambda |
+|---|---|---|
+| GPU | H200, $5.00 an hour; no B200 | B200 at $7.99 or H100 at $4.89; no H200 listed on demand |
+| Account | sign in with `hf auth login`, a positive credit balance | an account, a payment method, an SSH key |
+| Storage | a private bucket: `hf buckets create halo-hoops --private` | two folders on the machine's disk; copy the store off before deleting the machine |
+| Code | `hf` uploads the folder to a private bucket and mounts it | copy the folder over, pass `--code` |
+| Disk | the machine's own 3 TB | about 600 GB free for all three layouts |
+| Time limit | 30 minutes unless set; the printed command sets it | none: it bills until somebody ends it |
+| Images | pulls the public ones | Docker with the NVIDIA runtime, then the same images |
+
+What has been tested without a GPU: the real `hf` command line reads the printed command into the intended image, machine,
+time limit and mounts, with its network calls replaced. `build`, the packing and unpacking, and the row preparation ran on a
+Mac on one clip from each train game. No job has run on either host. Two things only a
+first job can show: that Hugging Face runs the command instead of the vLLM image's own start command, and that nothing in
+training writes to the code folder, which is mounted read-only.
+
+**Row preparation now fits an ordinary machine.** It held 1,000 decoded rows per worker, which is why it needed 320 GB. In
+batches of 32 a worker peaks at about 4 GB, and Halo still finds the result. It runs at the start of the training job: the
+15-frame cache is about 160 GB, more than is worth moving between machines.
 
 ## Design review (Dec 1)
 
@@ -103,18 +218,10 @@ with 3 seeds that change something.
 Landed today: the dev split and duplicate drops, Violation removed, and LoRA on the 24 linear-attention layers
 (`in_proj_qkv`, `in_proj_z`, `out_proj`; the old targets adapted attention in only 8 of 32 layers).
 
-Next, in order, each with its source:
-
-| Change | From | Gate |
-|---|---|---|
-| Result scored in three strata (made; missed with rebound; missed without), the 90.8% rule printed beside the model, train oversamples missed-without-rebound | C1 | |
-| Catch/dribble labels from NBA shot titles in `dataset.csv` (Driving/Pullup/Step Back = dribble; Cutting/Alley Oop/Putback/Tip/assisted jump shot = catch): ground truth for the teacher check | C1 | |
-| Frame plan bake-off on 4B: 8 even (now) vs 12 weighted to the clip's end (98.1% of clips are the event video of their last action), plus a shifted-frames test | C1, C3 | keep 12-end only if ≥2 pts better on dev |
-| One eval engine scoring base (`lora_request=None`) and adapter; seeds vary frame phase and menu order; paired bootstrap CI | C3, C1 | |
-| Answer format forced by regex for base and adapter alike; unparsed rate reported | C2 | |
-| General-skills guard: IFEval, MMLU-Pro and MMStar subsets, base vs adapter; replay rows answered by the base model, some with thinking on | C2 | drop over 2 pts → lr 5e-5, more replay |
-| Token-count assert before training, so an overlong row cannot stop a run | C3 | |
-| Merged-checkpoint eval if vLLM cannot load LoRA on the linear-attention modules | C2 | |
+Built since: the three result strata and the rebound rule printed beside the model, forced answer formats with the unparsed
+rate, the general-skills guard, the length check, and the frame comparison below. Still open: training more on
+missed shots with no rebound, scoring with three seeds and an interval for the final report, and replay rows answered by the
+base model if the guard falls more than 2 points.
 
 Rejected: an ordered `plays` answer as the run 1 headline (more parsing and scoring code for one run; revisit after
 run 1), retraining on all 51 games for the shipped model (the shipped model would never be checked on dev), and 16
@@ -124,8 +231,8 @@ frames at 576x320 (jersey digits are about 10 px at 672x384 already).
 
 Both models train on both GPUs. On Dec 1 neither trained on an H100: fla 0.6 refuses Qwen3.5's gated delta-rule backward
 under the images' Triton 3.6 ([whitecircle/halo#309](https://github.com/whitecircle/halo/issues/309)). Halo's fix runs
-that one kernel in torch, and the merge above brings it in. **B200 stays the training GPU** (Adam approved, Dec 1;
-manifest `run.hardware: B200`). Same rows, seed and recipe for all four runs, one run each, no tilelang:
+that one kernel in torch, and the merge above brings it in. Adam approved the B200 on Dec 1; where the next runs
+happen is undecided, and `run.hardware` in the manifest follows that choice. Same rows, seed and recipe for all four runs, one run each, no tilelang:
 
 | | 4B, H100 | 4B, B200 | 9B, H100 | 9B, B200 |
 |---|---|---|---|---|
@@ -140,7 +247,7 @@ The epoch is all 24,419 rows, 1,527 steps: Halo copies 100 of them as a test spl
 hour for an H100 and $7.49 for a B200, and leave out CPU, memory, startup, saves and row preparation. The Dec 1 projection
 of 4.5 B200-hours for the 9B was wrong: it averaged the one-time kernel compile at step 1 into every step.
 
-**Prepare the rows before renting the GPU.** Halo opens every row's images before step 1. On the full train file one H100 had
+**Preparing the rows (Dec 2, on Modal).** Halo opens every row's images before step 1. On the full train file one H100 had
 done 11,956 of 24,419 rows after 24 minutes, so about 49 minutes of idle GPU, and the job was stopped. Halo can train from
 rows prepared ahead of time (`scripts/before_training/`), but those store raw pixels, about 600 GB here. `prepare` in
 `hoops/modal_app.py` instead runs Halo's own image map on 48 CPU cores and 320 GB of memory, and the training run reads
@@ -301,4 +408,6 @@ The three eval teams hold 193 of the 1,312 eval actor rows. The last two rows ar
 
 - Sync the public fork's `competition` branch: it is still at e4048dd7, so it does not hold `base_commit` db5cca3f.
 - Post the reply to whitecircle/halo#309 (draft in the session notes folder).
-- White Circle: is publishing clip references instead of frames acceptable; are open-weight teacher labels fine.
+- White Circle: is publishing clip references instead of frames acceptable.
+- Where the runs happen and their budget ([Running it](#running-it-one-set-of-steps-any-host)).
+- Once the GPU is chosen, set `run.hardware` in `submission.yaml` and the training line in `SUBMISSION.md`.

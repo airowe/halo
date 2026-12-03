@@ -1,12 +1,13 @@
 # Design: labels for catch/dribble and contested/open
 
-Status: proposed Dec 2, nothing built. The sketch below is a design, not code in `hoops/`. The 50 development clips are
-being checked first, in the order under [Order and stopping points](#order-and-stopping-points).
+Status: **stopped Dec 3.** Adam kept the model to BARD's three questions ([PLAN.md](PLAN.md#goal)), so nothing here trains and
+none of the steps below go on. The results stay, for the writeup. The second set of human marks is not being waited for; what
+Adam has saved is kept. The design was never built.
 
 ## Why
 
-BARD labels neither question, and no hosted model was good enough to label them ([PLAN.md](PLAN.md)). Adam wants all five
-tasks in one model, with misses tracked as well as makes.
+BARD labels neither question, and no hosted model was good enough to label them ([PLAN.md](PLAN.md)). At the time Adam
+wanted all five tasks in one model, with misses tracked as well as makes.
 
 - **Goal:** training labels for both questions that hold up on makes and on misses, each checked by hand.
 - **Not a goal:** labelling every shot. A shot the method cannot read gets no label.
@@ -250,7 +251,8 @@ unknown the title stands alone, and where they disagree the shot gets no label. 
   `Unknown`.
 - `hoops/tasks.py`: catch and contest become ordinary `Task`s. A label file is joined onto the clips as they load, the way
   `SWAPPED_COLORS` is, so `rows_for_clip` does not change. The letters A/B and C/O stay in the prompt and its parser.
-- `hoops/gold.py`: its docstring says the gold set may admit teacher labels. That rule has changed; fix the sentence.
+- `hoops/gold.py`: its docstring says the gold set may admit teacher labels. That rule changed, and the
+  sentence is fixed.
 
 ### What stays plain
 

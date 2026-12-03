@@ -30,8 +30,9 @@ count, model, sequence length, batch size, seed, repeats. Then one line per meas
 
 <!-- GPUs it needs, the GPU type you measured on, and how many minutes it takes. -->
 
-Training runs on one B200 with the public `halo:blackwell-1.3.0` image and this repository's `halo/`. It also starts on one
-H100 with `halo:hopper-1.3.0`, through Halo's torch backward for linear attention (whitecircle/halo#309).
+The model trains on three questions built from BARD's labels: what happened, whether the shot went in, and who acted. Training
+runs on one GPU with this repository's `halo/`: a B200 with the public `halo:blackwell-1.3.0` image, or an H100 with
+`halo:hopper-1.3.0`, through Halo's torch backward for linear attention (whitecircle/halo#309).
 
 ## What it builds on
 
