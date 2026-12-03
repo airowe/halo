@@ -8,8 +8,8 @@ from hoops import job
 
 def build_split(bard, split, layouts=("even8", "late15")):
     frames = []
-    for number in range(3):
-        frame = bard / "frames" / f"clip-{split}" / f"{number}.jpg"
+    for number in range(4):
+        frame = bard / "frames" / f"{split}-game-{number % 2}" / "7" / f"{number}.jpg"
         frame.parent.mkdir(parents=True, exist_ok=True)
         frame.write_text(f"{split} frame {number}")
         frames.append(str(frame))
@@ -21,24 +21,42 @@ def build_split(bard, split, layouts=("even8", "late15")):
 
 
 def test_a_split_unpacks_to_its_rows_and_frames_and_no_other_split(tmp_path):
-    bard, archive = tmp_path / "bard", tmp_path / "store" / "train.tar"
+    bard, stored = tmp_path / "bard", tmp_path / "store" / "train"
     build_split(bard, "train")
     build_split(bard, "eval")
-    job.pack(bard, "train", archive)
+    job.pack(bard, "train", stored)
+    assert {path.stem for path in stored.glob("*.tar")} == {"rows", "train-game-0", "train-game-1"}
     before = {path.relative_to(bard): path.read_text() for path in bard.rglob("*") if path.is_file()}
     bard.rename(tmp_path / "gone")
 
-    job.unpack(archive, bard)
+    job.unpack(stored, bard)
     after = {path.relative_to(bard): path.read_text() for path in bard.rglob("*") if path.is_file()}
     assert after == {path: text for path, text in before.items() if "train" in str(path)}
     row = json.loads((bard / "rows" / "late15" / "train.jsonl").read_text())
     assert all(Path(image).exists() for image in row["images"])
 
 
+@pytest.mark.parametrize("damage", ["missing", "short", "no manifest"])
+def test_a_split_whose_upload_was_cut_short_is_refused(tmp_path, damage):
+    # Hugging Face's bucket mount reports success for a file it then fails to upload.
+    stored = tmp_path / "store"
+    build_split(tmp_path / "bard", "train")
+    job.pack(tmp_path / "bard", "train", stored)
+    if damage == "missing":
+        (stored / "train-game-1.tar").unlink()
+    elif damage == "short":
+        (stored / "train-game-1.tar").write_bytes(b"")
+    else:
+        (stored / job.MANIFEST).unlink()
+    with pytest.raises(FileNotFoundError, match="incomplete"):
+        job.unpack(stored, tmp_path / "fresh")
+    assert not (tmp_path / "fresh").exists()
+
+
 def test_a_split_without_rows_is_not_packed(tmp_path):
     build_split(tmp_path, "train")
     with pytest.raises(ValueError, match="no dev rows"):
-        job.pack(tmp_path, "dev", tmp_path / "dev.tar")
+        job.pack(tmp_path, "dev", tmp_path / "dev")
 
 
 def test_the_build_is_not_sized_by_the_hosts_processors(monkeypatch):
@@ -47,7 +65,7 @@ def test_the_build_is_not_sized_by_the_hosts_processors(monkeypatch):
     assert job.parser().parse_args(["build", "--split", "dev"]).workers == job.BUILD_WORKERS
 
 
-@pytest.mark.parametrize(("limit", "archive"), [(None, "train.tar"), (2, "train-first2.tar")])
+@pytest.mark.parametrize(("limit", "archive"), [(None, "train"), (2, "train-first2")])
 def test_a_limited_build_never_takes_the_full_builds_place(tmp_path, monkeypatch, limit, archive):
     bard = tmp_path / "bard"
     build_split(bard, "train")

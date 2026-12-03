@@ -6,7 +6,7 @@ commands that start them.
     python -m hoops.job train --model Qwen/Qwen3.5-4B --layout late12 --run 4b-late12
     python -m hoops.job score --model Qwen/Qwen3.5-4B --layout late12 --run 4b-late12 --split dev
 
-``/mnt/halo`` is the store that outlives a job (a bucket or a host folder): a tar of rows and frames per split, the
+``/mnt/halo`` is the store that outlives a job (a bucket or a host folder): tars of rows and frames per split, the
 checkpoints, results and logs. ``/work`` is local disk, where frames, Halo's row cache and the running job's
 checkpoints live. Each step prints its wall time.
 """
@@ -20,6 +20,7 @@ import subprocess
 import sys
 import tarfile
 import time
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 from typing import get_args
 
@@ -42,6 +43,8 @@ STORE = Path("/mnt/halo")
 WORK = Path("/work")
 CODE = Path(__file__).resolve().parent.parent
 BARD = WORK / "bard"
+# Written after every part of a split, with each part's size.
+MANIFEST = "manifest.json"
 # The row preparation and the training run must agree on it: the cache is one file per worker. A worker peaks at about
 # 4 GB, so 16 fit a 128 GB host.
 ROW_WORKERS = 16
@@ -83,26 +86,54 @@ def _module(name: str, *args: object) -> list[str]:
     return [sys.executable, "-m", name, *map(str, args)]
 
 
-def pack(bard: Path, split: str, archive: Path) -> None:
-    """One tar of the split's row files and every frame they name, with paths relative to ``bard``."""
+def _pack_one(bard: Path, paths: list[Path], archive: Path) -> None:
+    with tarfile.open(archive, "w|") as tar:
+        for path in paths:
+            tar.add(path, arcname=str(path.relative_to(bard)))
+
+
+def pack(bard: Path, split: str, stored: Path) -> None:
+    """The split's row files in one tar and each game's frames in its own, with paths relative to ``bard``, then the
+    manifest. A bucket mount drops a file that is still uploading about 45 seconds after the job ends, so no tar may be
+    large."""
     row_files = sorted((bard / "rows").glob(f"*/{split}.jsonl"))
     frames = {
         image for path in row_files for line in path.read_text().splitlines() for image in json.loads(line)["images"]
     }
     if not frames:
         raise ValueError(f"no {split} rows under {bard / 'rows'}")
-    references = sorted((bard / "references").glob(f"*/{split}.jsonl"))
-    archive.parent.mkdir(parents=True, exist_ok=True)
-    with tarfile.open(archive, "w|") as tar:
-        for path in [*row_files, *references, *map(Path, sorted(frames))]:
-            tar.add(path, arcname=str(path.relative_to(bard)))
+    parts = {"rows": [*row_files, *sorted((bard / "references").glob(f"*/{split}.jsonl"))]}
+    for frame in map(Path, sorted(frames)):
+        parts.setdefault(frame.relative_to(bard / "frames").parts[0], []).append(frame)
+    stored.mkdir(parents=True, exist_ok=True)
+    sizes = {}
+    for name, paths in parts.items():
+        archive = stored / f"{name}.tar"
+        _pack_one(bard, paths, archive)
+        sizes[archive.name] = archive.stat().st_size
+    (stored / MANIFEST).write_text(json.dumps(sizes, indent=2) + "\n")
 
 
-def unpack(archive: Path, bard: Path) -> None:
-    """The rows name their frames by absolute path, so ``bard`` must be the folder they were built in."""
-    bard.mkdir(parents=True, exist_ok=True)
+def _unpack_one(archive: Path, bard: Path) -> None:
     with tarfile.open(archive, "r|") as tar:
         tar.extractall(bard, filter="data")
+
+
+def unpack(stored: Path, bard: Path) -> None:
+    """The rows name their frames by absolute path, so ``bard`` must be the folder they were built in. Raises before
+    extracting anything if a part is missing or short."""
+    manifest = stored / MANIFEST
+    if not manifest.exists():
+        raise FileNotFoundError(f"{stored} is incomplete: no {MANIFEST}; build the split again")
+    sizes = json.loads(manifest.read_text())
+    bad = [n for n, size in sizes.items() if not (stored / n).exists() or (stored / n).stat().st_size != size]
+    if bad:
+        raise FileNotFoundError(f"{stored} is incomplete: {bad} missing or short; build the split again")
+    bard.mkdir(parents=True, exist_ok=True)
+    start = time.monotonic()
+    with ProcessPoolExecutor(ROW_WORKERS) as pool:
+        list(pool.map(_unpack_one, [stored / name for name in sizes], [bard] * len(sizes)))
+    logger.info("WALL_MINUTES %.2f unpack %s", (time.monotonic() - start) / 60, stored.name)
 
 
 def build(split: str, workers: int, limit: int | None = None) -> None:
@@ -115,7 +146,7 @@ def build(split: str, workers: int, limit: int | None = None) -> None:
         command += ["--limit", str(limit)]
     _run(command, Path("build", f"{split}.log"))
     _run(_module("hoops.build_rows", "merge", "--root", BARD), Path("build", f"{split}-merge.log"))
-    pack(BARD, split, STORE / "bard" / (f"{split}-first{limit}.tar" if limit else f"{split}.tar"))
+    pack(BARD, split, STORE / "bard" / (f"{split}-first{limit}" if limit else split))
 
 
 def _halo_env() -> dict[str, str]:
@@ -145,7 +176,7 @@ def _prepare(model: str, layout: str, name: str, limit: int | None = None) -> tu
     env = _halo_env()
     Path(env["TMPDIR"]).mkdir(parents=True, exist_ok=True)
     _require_own_halo(env)
-    unpack(STORE / "bard" / "train.tar", BARD)
+    unpack(STORE / "bard" / "train", BARD)
     rows = BARD / "rows" / layout / "train.jsonl"
     lines = rows.read_text().splitlines()
     require_training_rows(json.loads(line) for line in lines)
@@ -202,7 +233,7 @@ def resume_check(model: str, layout: str) -> None:
 
 def score(model: str, layout: str, run: str | None, split: str, limit: int | None = None) -> None:
     """Score a run, or the base model, twice: on the frames as they are, and with the score graphic covered."""
-    unpack(STORE / "bard" / f"{split}.tar", BARD)
+    unpack(STORE / "bard" / split, BARD)
     env = {"HF_HOME": str(WORK / "hf")}
     name = f"{run or Path(model).name}-{layout}-{split}" + (f"-first{limit}" if limit else "")
     command = _module("hoops.eval", "--model", model, "--rows", BARD / "rows" / layout / f"{split}.jsonl")
