@@ -1,6 +1,7 @@
 # Design: labels for catch/dribble and contested/open
 
-Status: proposed Dec 2, not approved, nothing built. The sketch below is a design, not code in `hoops/`.
+Status: proposed Dec 2, nothing built. The sketch below is a design, not code in `hoops/`. The 50 development clips are
+being checked first, in the order under [Order and stopping points](#order-and-stopping-points).
 
 ## Why
 
@@ -22,6 +23,38 @@ tasks in one model, with misses tracked as well as makes.
 
 Titles label the makes and test the video method on them. Adam's labels are the check and the fallback. Play-by-play is out
 unless the NBA's permission is in hand.
+
+## What the 50 clips show so far
+
+Everything here compares AI readers with Adam's first answers on `hoops/shot_clips.json`. The second set of human marks is
+still to come, so none of it shows yet how far people agree. Reader answers are for this check only and never train.
+
+Frame readers saw the shot at our model's 672x384 resolution. Markers stepped through the 720p video and recorded first
+touch, bounces, release, shooter and nearest defender. 15 clips were marked twice; the table counts the first marker.
+
+| Seen | Catch/dribble | Makes | Misses | Contest | Makes | Misses |
+|---|---|---|---|---|---|---|
+| 8 even frames | 44/50 | 25/31 | 19/19 | 43/50 | 26/31 | 17/19 |
+| 12 even frames | 49/50 | 30/31 | 19/19 | 43/50 | 27/31 | 16/19 |
+| 16 even frames | 47/50 | 29/31 | 18/19 | 45/50 | 27/31 | 18/19 |
+| Whole video, frame by frame | 47/50 | 29/31 | 18/19 | 41/50 | 26/31 | 15/19 |
+
+- **The answer is mostly visible at our resolution.** The hosted models got 30 to 39 of 50 on catch/dribble. Missing pixels
+  do not explain that.
+- **Even frames often miss the shot.** First touch to release takes a median of 1.3 s. With 8 even frames, 28 of 50 clips
+  have at most one frame in that stretch; with 16, 16 clips do. No even frame falls within 0.25 s of the release in 32 clips
+  with 8 frames, 22 with 12 and 8 with 16.
+- **Some 8-frame answers were worked out from the play around the shot.** The reader saw no frame of the shot in 12 clips. A
+  model trained that way may learn to guess. Frames that end at the release are the next thing to test.
+- **Contest is the weaker question.** The marker's kappa against Adam is 0.52, against 0.88 for catch/dribble. Two markers
+  agreed on all 15 contests they shared, but markers of the same kind can share a mistake. The definition does not say
+  when the hand must be up (at the release or during the motion), how high, or how close.
+- **Releases can be marked closely.** On the 15 shared clips the two release marks were never more than 2 frames apart at 60
+  frames a second. The old detector was within 0.5 s of the marked release in 36 of 50.
+- **A clip can hold more than one attempt.** At least one does and four more may, so a label has to say which shot it means.
+
+The pass marks in `admit` were written before this. They are set again once the human marks are in, before any method is
+scored.
 
 ## The model
 
@@ -155,15 +188,22 @@ them, so unions and functions are enough.
 
 ## Order and stopping points
 
-1. **Release finder**, on the 50 development clips, on Adam's Mac. Pass: the release within 0.5 s and the right player on
-   80% of makes and 80% of misses.
-2. **Judges**, tuned on the same 50 clips and, for creation, on the titled makes. Then the rules are frozen.
-3. **Fresh check.** Adam labels about 50 new makes and 100 new misses without seeing the method's answers, each group half
-   and half by the method's answer. Contest gets extra clips if a cell is short. These clips never train.
-4. **Admit, balance, train.** Results are reported by cell.
+Each step runs only if the one before it passes. All of it uses the 50 development clips, on Adam's Mac and up to $5 of
+Baseten credit.
 
-**Stop** at the end of Dec 5 if step 1 or 2 has not passed. Adam then labels about 500 shots, half of them misses, and those
-train directly. A question whose misses still fail is not trained or claimed.
+1. **Do people agree?** Adam marks the clips again without seeing the first marks. Agreement and kappa are reported for each
+   question, for makes and misses apart. Adam rules on the borderline contests, and the pass marks are set. With one person
+   marking twice and AI markers as the other side, this shows whether Adam's answers are steady, not whether two people agree.
+2. **Can our model see it?** Compare 8, 12 and 16 even frames with 8 frames that end at the release, then choose a frame plan.
+3. **Can a judge do it with perfect timing?** Give the hand-marked releases to the pose rule, to the close-ups and to both.
+4. **Can the release be found automatically?** Only then build the finder. Report its timing error, whether it has the right
+   player, and the accuracy lost against hand-marked releases.
+
+After that, with Adam's approval: freeze the rules, then have Adam label about 50 new makes and 100 new misses without seeing
+the method's answers. Those clips never train. Then admit, balance and train, with results reported by cell.
+
+**Stop** at the end of Dec 5 and report, even if the answer is no. The fallback is that Adam labels about 500
+shots, half of them misses, and those train directly. A question whose misses still fail is not trained or claimed.
 
 ## Limits
 
