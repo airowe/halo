@@ -183,7 +183,8 @@ masked reports. A run can be scored only once it has reached its last step.
 **A stopped run goes on.** The recipe saves optimizer, scheduler and random state every 100 steps, and the job copies each
 finished checkpoint to the store. Running the same command again goes on from the newest one, so a stop costs at most 100
 steps plus setup. `resume-check` tests this on the GPU first: it trains 20 steps, trains the last 10 again from step 10, and
-fails unless the learning rates match and the losses stay within 0.02. It has not run yet.
+fails unless the learning rates match and the losses stay within 0.02. It passed on an H200 on Dec 3 with the 4B at 15 frames:
+learning rates equal, largest loss gap 0.005.
 
 | | Hugging Face Jobs | Docker host such as Lambda |
 |---|---|---|
@@ -195,11 +196,15 @@ fails unless the learning rates match and the losses stay within 0.02. It has no
 | Time limit | 30 minutes unless set; the printed command sets it | none: it bills until somebody ends it |
 | Images | pulls the public ones | Docker with the NVIDIA runtime, then the same images |
 
-What has been tested without a GPU: the real `hf` command line reads the printed command into the intended image, machine,
-time limit and mounts, with its network calls replaced. `build`, the packing and unpacking, and the row preparation ran on a
-Mac on one clip from each train game. No job has run on either host. Two things only a
-first job can show: that Hugging Face runs the command instead of the vLLM image's own start command, and that nothing in
-training writes to the code folder, which is mounted read-only.
+**Ran on Hugging Face Jobs (Dec 3).** The frame builds, the resume check and the scoring of its 20-step adapter. Two things
+about that host shape the code:
+
+- **A bucket mount drops large files.** It uploads a file after it is closed and gives up soon after the job ends. The 37 GB
+  train archive vanished while its job reported success, and a 37 GB test file did the same; `fsync` returns at once and does
+  not help. Frames are now one archive per game, about 0.7 GB, with a list of sizes written last, and `unpack` refuses a
+  split with a missing or short part.
+- **A container sees its host's processors, not its own.** The frame build sets its own number of workers and gives each
+  ffmpeg one thread.
 
 **Row preparation now fits an ordinary machine.** It held 1,000 decoded rows per worker, which is why it needed 320 GB. In
 batches of 32 a worker peaks at about 4 GB, and Halo still finds the result. It runs at the start of the training job: the

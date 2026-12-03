@@ -83,10 +83,11 @@ def ask(
     key: str,
     opener: Callable[..., Any] = urllib.request.urlopen,
     sleep: Callable[[float], None] = time.sleep,
+    endpoint: str = ENDPOINT,
 ) -> dict[str, Any]:
     """Post ``body`` and return the reply, waiting twice as long after each busy answer; raises on any other error."""
     request = urllib.request.Request(
-        ENDPOINT,
+        endpoint,
         data=json.dumps(body).encode(),
         headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json", "User-Agent": "python"},
     )
