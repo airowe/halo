@@ -83,6 +83,27 @@ This says the hands can be located. It does not say that their position gives th
 found automatically. If new clips show more errors, the first data to add is TrackID3x3 (CC BY 4.0, 3x3 basketball with 10
 body points) with hand-marked BARD wrists.
 
+### Close-up test of hosted models
+
+Fixed on Dec 3, before any answer was compared with Adam's. The earlier hosted runs spread 40 half-size frames over the whole
+clip. This one gives the model only the shot, at 1280x720, and ends at the release.
+
+- **Catch or dribble:** about 8 frames a second (10 to 32 frames) from 0.4 s before the first touch to the release, at most 6 s.
+  If the shooter already has the ball when the clip starts, the window is the last 6 s before the release.
+- **Contested or open:** 10 frames over the last 1.2 s, then 4 close-ups of the shooter over the last 0.2 s.
+- **Prompt:** the questions in `hoops/tasks.py`, after a sentence saying what the frames are and that the last one is the
+  release. One request per question, reasoning on high, temperature 0, the answer held to a JSON schema.
+- **Models:** GLM-5.3 Flash (MIT), Qwen3.8-27B, Qwen3.5-397B-A17B and Inkling 2 Small (all Apache 2.0). Each has published
+  weights. GLM-5.4 has none, so it is out. MiniMax-M3.1 Flash is licensed for noncommercial use, so it is out too.
+- **Pass mark for each question:** 85% overall and 75% on each of Adam's answers. Makes and misses must also each reach 85%.
+  An answer that is cut short or breaks the format counts as wrong.
+- **Control:** a rule that sees no picture and calls a shot a catch when first touch to release is 1.0 s or less. The windows
+  come from marked times, and a short window could give the answer away.
+
+The first-touch and release times, and the shooter's box for the close-ups, come from the AI markers. They place the frames and
+never train anything. A real pipeline would not have them. These 50 clips have already been used for development, so a pass
+means only that a model is worth checking on fresh clips.
+
 ## The model
 
 1. **A shot has a before and an after, split at the release.** Both answers are settled before the ball goes in or out. The
