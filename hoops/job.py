@@ -28,6 +28,7 @@ from hoops.checkpoints import (
     Publisher,
     complete_checkpoints,
     finished_checkpoint,
+    publish_newest,
     restore_newest,
     resume_differences,
 )
@@ -189,16 +190,22 @@ def resume_check(model: str, layout: str) -> None:
     _run(halo_command(model, recipe, resumed, **fields), Path("resume-check", "resumed.log"), env)
     gaps = resume_differences(complete_checkpoints(whole)[-1], complete_checkpoints(resumed)[-1], after_step=half)
     logger.info("RESUME_GAPS %s", gaps)
+    # Stored so that `score --run resume-check` can try the scoring path on a real adapter.
+    store = STORE / "checkpoints" / "resume-check"
+    shutil.rmtree(store, ignore_errors=True)
+    publish_newest(whole, store)
     if gaps["learning_rate"] or gaps["loss"] > CHECK_MAX_LOSS_GAP:
         raise SystemExit(f"the resumed run does not repeat the whole one: {gaps}")
 
 
-def score(model: str, layout: str, run: str | None, split: str) -> None:
+def score(model: str, layout: str, run: str | None, split: str, limit: int | None = None) -> None:
     """Score a run, or the base model, twice: on the frames as they are, and with the score graphic covered."""
     unpack(STORE / "bard" / f"{split}.tar", BARD)
     env = {"HF_HOME": str(WORK / "hf")}
-    name = f"{run or Path(model).name}-{layout}-{split}"
+    name = f"{run or Path(model).name}-{layout}-{split}" + (f"-first{limit}" if limit else "")
     command = _module("hoops.eval", "--model", model, "--rows", BARD / "rows" / layout / f"{split}.jsonl")
+    if limit:
+        command += ["--limit", str(limit)]
     if run:
         adapter = WORK / "adapters" / run
         adapter.mkdir(parents=True, exist_ok=True)
@@ -232,6 +239,7 @@ def parser() -> argparse.ArgumentParser:
     step.add_argument("--layout", choices=list(LAYOUTS), required=True)
     step.add_argument("--run", help="the run whose adapter to score; the base model without it")
     step.add_argument("--split", choices=("dev", "eval"), required=True)
+    step.add_argument("--limit", type=int, help="only the first N rows, to try the path")
     return root
 
 

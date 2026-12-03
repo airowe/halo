@@ -80,6 +80,7 @@ def test_every_training_launch_resumes_from_its_own_output(tmp_path):
 def fake_training(monkeypatch, tmp_path, resumed_losses):
     """Stands in for Halo: writes step 10 and step 20, the second run with ``resumed_losses``."""
     monkeypatch.setattr(job, "WORK", tmp_path)
+    monkeypatch.setattr(job, "STORE", tmp_path / "store")
     monkeypatch.setattr(job, "_prepare", lambda *args: (Path("recipe.yaml"), {}))
 
     def run(command, log, env):
@@ -92,14 +93,19 @@ def fake_training(monkeypatch, tmp_path, resumed_losses):
             checkpoint.mkdir(parents=True, exist_ok=True)
             (checkpoint / "optimizer.pt").write_text("")
             history = [{"step": i + 1, "loss": loss, "learning_rate": 1e-4} for i, loss in enumerate(losses[:step])]
-            (checkpoint / "trainer_state.json").write_text(json.dumps({"log_history": history}))
+            state = {"log_history": history, "global_step": step, "max_steps": 20}
+            (checkpoint / "trainer_state.json").write_text(json.dumps(state))
 
     monkeypatch.setattr(job, "_run", run)
 
 
-def test_the_resume_check_passes_when_the_steps_repeat(tmp_path, monkeypatch):
+def test_the_resume_check_passes_when_the_steps_repeat_and_stores_this_checks_adapter(tmp_path, monkeypatch):
     fake_training(monkeypatch, tmp_path, [1.0] * 20)
+    earlier = tmp_path / "store" / "checkpoints" / "resume-check" / "checkpoint-20"
+    earlier.mkdir(parents=True)
+    (earlier / "trainer_state.json").write_text("{}")
     job.resume_check("base", "even8")
+    assert (job.finished_checkpoint(earlier.parent) / "optimizer.pt").exists()
 
 
 def test_the_resume_check_fails_when_they_do_not(tmp_path, monkeypatch):
@@ -117,7 +123,8 @@ def test_a_failed_step_fails_the_job_and_still_stores_its_log(tmp_path, monkeypa
     assert log.read_text() == "half way\n"
 
 
-def test_scoring_reads_the_adapter_from_the_last_checkpoint(tmp_path, monkeypatch):
+@pytest.mark.parametrize(("limit", "suffix"), [(None, ""), (64, "-first64")])
+def test_scoring_reads_the_adapter_from_the_last_checkpoint(tmp_path, monkeypatch, limit, suffix):
     monkeypatch.setattr(job, "WORK", tmp_path / "work")
     monkeypatch.setattr(job, "STORE", tmp_path / "store")
     monkeypatch.setattr(job, "unpack", lambda archive, bard: None)
@@ -136,10 +143,11 @@ def test_scoring_reads_the_adapter_from_the_last_checkpoint(tmp_path, monkeypatc
         out.write_text("{}")
         out.with_suffix(".outputs.jsonl").write_text("")
         masked.append("--mask-score" in command)
+        assert options.get("--limit") == (limit and str(limit))
 
     monkeypatch.setattr(job, "_run", evaluate)
-    job.score("base", "even8", "run", "dev")
+    job.score("base", "even8", "run", "dev", limit)
     assert masked == [False, True]
     assert {path.name for path in (tmp_path / "store" / "results").iterdir()} == {
-        f"run-even8-dev{suffix}" for suffix in (".json", ".outputs.jsonl", "-masked.json", "-masked.outputs.jsonl")
+        f"run-even8-dev{suffix}{end}" for end in (".json", ".outputs.jsonl", "-masked.json", "-masked.outputs.jsonl")
     }
