@@ -31,7 +31,7 @@ def headline(rows: list[dict]) -> dict[str, float]:
     return {**scores, "mean": mean(scores.values())}
 
 
-def _by_clip(rows: list[dict]) -> dict[str, list[dict]]:
+def by_clip(rows: list[dict]) -> dict[str, list[dict]]:
     clips: dict[str, list[dict]] = {}
     for row in rows:
         clips.setdefault(row["clip"], []).append(row)
@@ -40,7 +40,7 @@ def _by_clip(rows: list[dict]) -> dict[str, list[dict]]:
 
 def _gain_interval(holder: list[dict], challenger: list[dict], resamples: int) -> tuple[float, float]:
     """The 95% interval of the headline gain when the clips, not the rows, are resampled; both layouts see one draw."""
-    held, challenged = _by_clip(holder), _by_clip(challenger)
+    held, challenged = by_clip(holder), by_clip(challenger)
     clips, rng, gains = sorted(held), random.Random(SEED), []
     for _ in range(resamples):
         draw = rng.choices(clips, k=len(clips))
