@@ -9,6 +9,7 @@ import inspect
 import numpy as np
 import pytest
 from datasets import Dataset, DatasetDict
+from datasets import Image as ImageFeature
 from PIL import Image
 
 from halo.configs.distillation import SelfDistillScriptArguments
@@ -133,6 +134,37 @@ def test_closure_fingerprint_covers_captured_helpers():
     fp_b = _closure_fingerprint(make(helper_b))
     assert fp_a and fp_b, "captured callables must contribute to the fingerprint"
     assert fp_a != fp_b, "editing a captured helper must change the cache fingerprint"
+
+
+def test_the_over_length_filter_holds_few_rows_of_decoded_images(monkeypatch, tmp_path):
+    """datasets' own filter decodes 1,000 rows at once per worker: 26 GB a worker at 15 frames a row."""
+    monkeypatch.setenv("HF_DATASETS_CACHE", str(tmp_path / "hf_datasets"))
+    decoded, decoded_at_first_row = [], []
+    decode_example = ImageFeature.decode_example
+    monkeypatch.setattr(
+        ImageFeature, "decode_example", lambda self, *a, **k: decoded.append(1) or decode_example(self, *a, **k)
+    )
+
+    def measure(processor, tokenizer, history, eos_token_ids, **kwargs):
+        decoded_at_first_row.append(len(decoded))
+        return history[0]["content"]
+
+    monkeypatch.setattr(vlm_rows, "render_vlm_training_text", measure)
+    n_rows = 3 * vlm_rows.FILTER_BATCH_ROWS
+    row = {
+        "history": [{"role": "user", "content": "hi", vlm_rows.MESSAGE_FIELDS_KEY: None}],
+        "images": [Image.new("RGB", (8, 8))],
+        "tools_json": None,
+        "reasoning_effort": None,
+    }
+    ds = DatasetDict({"train": Dataset.from_list([row] * n_rows, features=vlm_rows.vlm_map_features())})
+    decoded.clear()
+    kept = vlm_rows._filter_vlm_over_length(
+        ds, None, lambda text, **kwargs: {"input_ids": [0]}, 1, 1, None, frozenset()
+    )
+    assert len(kept["train"]) == n_rows
+    # datasets decodes each row of a filter batch twice.
+    assert 0 < decoded_at_first_row[0] <= 2 * vlm_rows.FILTER_BATCH_ROWS
 
 
 if __name__ == "__main__":

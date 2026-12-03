@@ -30,6 +30,8 @@ from halo.data.vlm_render import (
 from halo.model_loading.tokenizer_setup import reject_unrendered_reasoning_effort
 from halo.runtime.consensus import agree_probe_across_ranks
 
+# Rows a filter worker decodes at once. A row of 15 frames holds 26 MB, and datasets' default is 1,000 rows.
+FILTER_BATCH_ROWS = 32
 # A row's history to the longest conversation its collator renders from it, for the over-length filter.
 _MeasuredHistory = Callable[[list[dict[str, Any]], dict[str, Any]], list[dict[str, Any]]]
 
@@ -189,6 +191,7 @@ def _filter_vlm_over_length(
         fits,
         desc="Dropping over-length VLM rows",
         num_proc=num_proc,
+        batch_size=FILTER_BATCH_ROWS,
     )
     after = dataset_total_size(ds)
     if agree_probe_across_ranks(after == 0, "the VLM dataset", "every row over max_length"):
