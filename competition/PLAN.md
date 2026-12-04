@@ -401,6 +401,13 @@ The base answered "block" 1,381 times.
 
 Cost: $9.03 by job time (frame build about $0.21, seed 0 $3.00, seeds 1 and 2 $5.82); the balance fell $9.39, to $52.64.
 
+**One command for the judges** (`python3 -m hoops.judge --model Qwen/Qwen3.5-9B`, `--adapter` for the adapter). It
+downloads the 9 games from public BARD, cuts the `late12` frames with the vLLM image's own ffmpeg, scores with the graphic
+covered and prints the three scores and their mean. Tested on an H200 with no token and an empty work folder: the base scored
+0.5318, the same as above, and the adapter 0.7046, inside the three seeds' 0.7041 to 0.7052. The frame build took 4 minutes
+and each scoring 8; the job ran 22 minutes and cost $1.87. It runs in `halo:vllm-0.32.0-1.3.0`, not in the training image,
+which has no vLLM.
+
 ## The 200 hand-labelled shots (Dec 4): the setup, fixed before any score
 
 Adam approved scoring the base 9B and the replay 9B on his 200 labels. The set is scored once, so everything below was
@@ -669,5 +676,5 @@ The three eval teams hold 193 of the 1,312 eval actor rows. The last two rows ar
 - White Circle: is publishing clip references instead of frames acceptable.
 - What to train next: the 9B and the 4B both lean on the score graphic for makes, and actor is right half the time. A second 9B seed or any further run needs a new yes.
 - `submission.yaml` holds the replay 9B's dev numbers. Still empty: `run.command` and `run.minutes`, `finetune.checkpoint`,
-  `dataset`, `eval_command`, `eval_data` and `post`, `builds_on`, `trajectories`, `artifacts`, `writeup`, the fork's branch
+  `dataset`, `eval_data` and `post`, `builds_on`, `trajectories`, `artifacts`, `writeup`, the fork's branch
   in `SUBMISSION.md`. `result` now holds the 9 held-out games at 3 scoring seeds.

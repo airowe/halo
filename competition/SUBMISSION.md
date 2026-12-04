@@ -49,7 +49,15 @@ runs on one GPU with this repository's `halo/`. The submitted adapter trained on
 python3 -m hoops.job train --model Qwen/Qwen3.5-9B --layout late12 --run 9b-late12-replay --replay
 ```
 
-`run.command` in the manifest is still empty: no reproduce command has been run from a fresh clone yet.
+The eval is one command, run in the public `halo:vllm-0.32.0-1.3.0` image on one GPU. It downloads the 9 held-out games
+from public BARD, cuts the frames and prints the scores, with no token and nothing installed. As written it scores the base
+model; `--adapter` with the adapter's folder or Hub repository scores the submission, and `--seed` sets the seed:
+
+```bash
+python3 -m hoops.judge --model Qwen/Qwen3.5-9B
+```
+
+`run.command` in the manifest is still empty: the adapter is not public yet, so no reproduce command can name it.
 
 ## What it builds on
 
