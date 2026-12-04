@@ -461,7 +461,7 @@ Both are private until Adam makes them public, which the final submission needs.
 - The dataset files are `references/late12/<split>.jsonl` and `replay/Qwen3.5-9B.jsonl` with `messages` written as JSON
   text, so that one file has one type per column. The replay rows drop their empty `images` column.
 - Both cards say the work is for the White Circle Halo Competition, as the rules ask.
-- Licences on the cards, for Adam to confirm: the adapter Apache 2.0, the base model's licence; the dataset CC BY-SA 4.0,
+- Adam confirmed the names and the licences on the cards (Dec 4): the adapter Apache 2.0, the base model's licence; the dataset CC BY-SA 4.0,
   because the replay rows hold ARC and Dolly questions, which are share-alike.
 - `hoops.judge --adapter airowe/qwen3.5-9b-bard-lora` downloads the repository with a signed-in token. Without a token it
   is untested until the repository is public.
@@ -715,6 +715,6 @@ The three eval teams hold 193 of the 1,312 eval actor rows. The last two rows ar
 - Post the reply to whitecircle/halo#309 (draft in the session notes folder).
 - White Circle: is publishing clip references instead of frames acceptable.
 - What to train next: the 9B and the 4B both lean on the score graphic for makes, and actor is right half the time. A second 9B seed or any further run needs a new yes.
-- Make `airowe/qwen3.5-9b-bard-lora` and `airowe/bard-clip-questions` public, and confirm their names and licences.
+- Make `airowe/qwen3.5-9b-bard-lora` and `airowe/bard-clip-questions` public.
 - `submission.yaml` names both repositories. Still empty: `run.command` and `run.minutes`, `finetune.post`, `builds_on`,
   `trajectories`, `artifacts`, `writeup`, the fork's branch in `SUBMISSION.md`. `result` now holds the 9 held-out games at 3 scoring seeds.
