@@ -622,5 +622,6 @@ The three eval teams hold 193 of the 1,312 eval actor rows. The last two rows ar
 - Post the reply to whitecircle/halo#309 (draft in the session notes folder).
 - White Circle: is publishing clip references instead of frames acceptable.
 - What to train next: the 9B and the 4B both lean on the score graphic for makes, and actor is right half the time. A second 9B seed or any further run needs a new yes.
-- Fill `submission.yaml` and the training line in `SUBMISSION.md` for the replay 9B: `run.hardware` is `H200`, the
-  training command is `python -m hoops.job train --model Qwen/Qwen3.5-9B --layout late12 --run 9b-late12-replay --replay`.
+- `submission.yaml` holds the replay 9B's dev numbers. Still empty: `run.command` and `run.minutes`, `finetune.checkpoint`,
+  `dataset`, `eval_command`, `eval_data` and `post`, `builds_on`, `trajectories`, `artifacts`, `writeup`, the fork's branch
+  in `SUBMISSION.md`. `result` needs the 9 held-out games at 3 seeds before it is final.
