@@ -273,7 +273,32 @@ minutes, $0.50). The change is paired by item, with a 95% interval from 2,000 re
 
 MMLU-Pro falls more than 2 points; nothing else falls. The base scored 0.520, 0.668, 0.834 and 0.876 on the H100 on Dec 2,
 at most 3 items apart, so the GPU does not explain a fall of 18 items. The plan's answer to a fall of this size is replay
-rows: general questions answered by the base model, mixed into training. It is not built or tested.
+rows: general questions answered by the base model, mixed into training. The next section is that run.
+
+## Replay run (Dec 4): what it is and the rule it must pass
+
+One more 9B epoch with the same 12-frame rows and settings, changed in one way: the base 9B's own answers to general text
+questions are spread through the clip rows (`python -m hoops.job replay`, then `train --replay`). The questions come from
+four public sets the guard does not score, each at a pinned revision in `hoops/replay_items.py`:
+
+| Set | Questions drawn | Licence |
+|---|---|---|
+| `allenai/ai2_arc`, ARC-Challenge train | 400 | CC BY-SA 4.0 |
+| `tau/commonsense_qa`, train | 400 | MIT |
+| `openlifescienceai/medmcqa`, train | 400 | Apache 2.0 |
+| `databricks/databricks-dolly-15k` | 1,200 | CC BY-SA 3.0 |
+
+`python -m hoops.replay_overlap` compares each drawn question with every MMLU-Pro (12,032), MMStar (1,500) and IFEval (541)
+question, not only the sampled ones. 18 of the 2,400 share a run of 8 words with a guard question and are dropped, which
+leaves 2,382. The check finds a guard question planted among them. An answer the model does not finish in 1,024 tokens
+is dropped too.
+
+The rule, written before the training run started:
+
+- MMLU-Pro, MMStar and IFEval (strict and loose) each no more than 2 points below the base.
+- The covered dev mean no more than 1 point below the first 9B's 0.716, so at least 0.706.
+
+If it fails either line there is no tuning and no rerun: both adapters' numbers are reported and Adam chooses.
 
 ## Running it: one set of steps, any host
 

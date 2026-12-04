@@ -31,7 +31,9 @@ GUARD_SETUP = (
     " rouge-score sacrebleu scikit-learn sqlitedict tqdm-multiprocess zstandard dill word2number more_itertools"
     " langdetect immutabledict nltk"
 )
-SETUPS = {"build": BUILD_SETUP, "guard": GUARD_SETUP}
+# The vLLM image has no parquet reader of its own.
+REPLAY_SETUP = "python3 -m pip install -q pyarrow"
+SETUPS = {"build": BUILD_SETUP, "guard": GUARD_SETUP, "replay": REPLAY_SETUP}
 REGISTRY = "public.ecr.aws/whitecircle/halo"
 VLLM_IMAGE = f"{REGISTRY}:vllm-0.32.0-1.3.0"
 # The image follows the GPU's generation: no Halo image runs on both.

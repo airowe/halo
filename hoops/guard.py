@@ -24,13 +24,20 @@ from vllm import LLM, SamplingParams
 from vllm.lora.request import LoRARequest
 from vllm.sampling_params import StructuredOutputsParams
 
-from hoops.guard_items import choice_correct, choice_regex, mmlu_pro_prompt, mmstar_prompt, paired_change, sample
+from hoops.guard_items import (
+    IFEVAL,
+    MMLU_PRO,
+    MMSTAR,
+    choice_correct,
+    choice_regex,
+    mmlu_pro_prompt,
+    mmstar_prompt,
+    paired_change,
+    sample,
+)
 
 logger = logging.getLogger(__name__)
 
-MMLU_PRO = ("TIGER-Lab/MMLU-Pro", "b189ec765aa7ed75c8acfea42df31fdae71f97be", "data/test-00000-of-00001.parquet")
-MMSTAR = ("Lin-Chen/MMStar", "bc98d668301da7b14f648724866e57302778ab27", "mmstar.parquet")
-IFEVAL = ("google/IFEval", "966cd89545d6b6acfd7638bc708b98261ca58e84", "ifeval_input_data.jsonl")
 CHOICE_ITEMS = 500
 SAMPLE_SEED = 0
 MAX_MODEL_LEN = 8192

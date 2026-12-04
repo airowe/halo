@@ -5,6 +5,10 @@ IFEval items need no prompt work; its checker runs in :mod:`hoops.guard`, beside
 
 import random
 
+# Each a dataset, its revision and the file read.
+MMLU_PRO = ("TIGER-Lab/MMLU-Pro", "b189ec765aa7ed75c8acfea42df31fdae71f97be", "data/test-00000-of-00001.parquet")
+MMSTAR = ("Lin-Chen/MMStar", "bc98d668301da7b14f648724866e57302778ab27", "mmstar.parquet")
+IFEVAL = ("google/IFEval", "966cd89545d6b6acfd7638bc708b98261ca58e84", "ifeval_input_data.jsonl")
 CHOICE_LETTERS = "ABCDEFGHIJ"
 _ANSWER_ONLY = "Answer with the letter of the correct option, and nothing else."
 

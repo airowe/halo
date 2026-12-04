@@ -88,14 +88,43 @@ SOURCES = {
 }
 
 
+# Drawn questions that share an 8-word run with a guard question (``hoops.replay_overlap``); dropped after the draw,
+# so the other questions stay the same.
+EXCLUDED: dict[str, frozenset] = {
+    "arc": frozenset(
+        {
+            "MCAS_2003_5_21",
+            "MCAS_2006_9_13",
+            "MCAS_2006_9_22",
+            "MCAS_2007_8_5169",
+            "MCAS_2008_8_5691",
+            "MCAS_2008_8_5716",
+            "MEAP_2005_8_8",
+            "Mercury_SC_LBS10674",
+        }
+    ),
+    "medmcqa": frozenset(
+        {
+            "0574aed0-ad7f-4e5b-ad58-578814f0387d",
+            "2545b22b-38d6-4330-845c-49d0e694b282",
+            "38cf1ef9-b7ec-4ff3-a7e6-e030fb2a139e",
+            "3c4a2ba8-d5af-4f6e-ada3-094cb51f1dd1",
+            "f95e98e7-2cf2-4d66-805c-e66ab18e8383",
+        }
+    ),
+    "dolly": frozenset({2188, 3401, 5660, 7767, 11580}),
+}
+
+
 def prompts(name: str, rows: list[dict[str, Any]], seed: int) -> list[dict[str, Any]]:
-    """``{"source", "id", "prompt"}`` for the source's fixed draw from ``rows``, none over ``MAX_PROMPT_CHARS``."""
+    """``{"source", "id", "prompt"}`` for the source's fixed draw from ``rows``, none over ``MAX_PROMPT_CHARS`` and
+    none in ``EXCLUDED``."""
     source = SOURCES[name]
     usable = [row for row in rows if len(source.prompt(row, 0)) <= MAX_PROMPT_CHARS]
-    drawn = sample(usable, source.rows, seed, key=source.key)
     return [
         {"source": name, "id": row[source.key], "prompt": source.prompt(row, variant)}
-        for variant, row in enumerate(drawn)
+        for variant, row in enumerate(sample(usable, source.rows, seed, key=source.key))
+        if row[source.key] not in EXCLUDED.get(name, ())
     ]
 
 

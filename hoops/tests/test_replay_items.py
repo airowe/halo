@@ -4,6 +4,7 @@ import pytest
 
 from hoops import guard_items
 from hoops.replay_items import (
+    EXCLUDED,
     MAX_PROMPT_CHARS,
     MIXED_COLUMNS,
     REPLAY_TASK,
@@ -48,6 +49,8 @@ def test_prompts_are_a_fixed_draw_that_skips_an_over_long_question(monkeypatch):
     assert first == prompts("short", list(reversed(rows)), SEED)
     assert [set(item) for item in first] == [{"source", "id", "prompt"}] * 3
     assert all(item["prompt"].startswith("question") for item in prompts("short", rows[3:], SEED))
+    monkeypatch.setitem(EXCLUDED, "short", frozenset({first[1]["id"]}))
+    assert prompts("short", rows, SEED) == [first[0], first[2]]
 
 
 @pytest.mark.parametrize(
