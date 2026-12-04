@@ -401,6 +401,24 @@ The base answered "block" 1,381 times.
 
 Cost: $9.03 by job time (frame build about $0.21, seed 0 $3.00, seeds 1 and 2 $5.82); the balance fell $9.39, to $52.64.
 
+## The 200 hand-labelled shots (Dec 4): the setup, fixed before any score
+
+Adam approved scoring the base 9B and the replay 9B on his 200 labels. The set is scored once, so everything below was
+written and committed before the first answer was read. Nothing was trained on these questions.
+
+- **Labels.** All 200 clips of `hoops/gold_clips.json` are labelled, all from the 9 eval games, at this repository's BARD
+  revision and with the contest definition of `hoops/tasks.py`. Two clips are marked "no shot" and are not asked, which
+  leaves 198 questions each: catch 86 and dribble 112; contested 158 and open 40.
+- **Wording.** The `catch` and `contest` prompts in `hoops/tasks.py`, unchanged since Dec 3. No wording is tried on
+  these clips.
+- **Frames.** The 12 `late12` frames of the clip's result row, with the score graphic covered.
+- **Decoding.** Greedy, thinking off, the answer held to one letter, seed 0, one run a model.
+- **Scores.** Per question: accuracy, balanced accuracy, the share of the larger class, each class's count, unparsed
+  answers, and the adapter's change from the base paired by clip, with a 95% interval from 2,000 resamples of the clips.
+- **No time rule.** First-touch and release times exist only for 50 training clips, not for these 200, so a
+  "first touch to release" rule for catch or dribble cannot be scored here.
+- **No rerun.** The result is recorded whatever it is.
+
 ## Running it: one set of steps, any host
 
 `hoops/job.py` holds the steps (`build`, `resume-check`, `train`, `score`), each one command in a container. They keep what
