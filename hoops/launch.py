@@ -43,7 +43,7 @@ HALO_IMAGES = {
 
 # Hugging Face Jobs stops a job at its timeout, 30 minutes unless set, and bills by the minute.
 HF_CPU, HF_GPU = "cpu-upgrade", "h200"
-HF_TIMEOUTS = {"build": "6h", "resume-check": "40m", "train": "6h", "score": "2h", "guard": "1h"}
+HF_TIMEOUTS = {"build": "6h", "resume-check": "40m", "train": "6h", "score": "2h", "guard": "1h", "replay": "30m"}
 
 
 def export_code(repo: Path, bundles: Path) -> Path:
@@ -70,7 +70,9 @@ def _inside(step: str, step_args: list[str]) -> str:
 
 
 def _image(step: str, gpu: str) -> str:
-    return {"build": BUILD_IMAGE, "score": VLLM_IMAGE, "guard": VLLM_IMAGE}.get(step, HALO_IMAGES[gpu])
+    return {"build": BUILD_IMAGE, "score": VLLM_IMAGE, "guard": VLLM_IMAGE, "replay": VLLM_IMAGE}.get(
+        step, HALO_IMAGES[gpu]
+    )
 
 
 def _bucket_code(code: Path, bucket: str) -> str:

@@ -196,3 +196,44 @@ def test_the_guard_reads_the_adapter_from_the_last_checkpoint_and_stores_its_rep
     monkeypatch.setattr(job, "_run", guard)
     job.guard("base", "run")
     assert (tmp_path / "store" / "results" / "guard-run.json").read_text() == "scored"
+
+
+def test_training_with_replay_mixes_the_models_stored_answers_into_the_runs_rows(tmp_path, monkeypatch):
+    bard, store = tmp_path / "bard", tmp_path / "store"
+    path = bard / "rows" / "even8" / "train.jsonl"
+    path.parent.mkdir(parents=True)
+    row = {"task": "event", "split": "train", "messages": "[]", "images": ["frame.jpg"]}
+    path.write_text((json.dumps(row) + "\n") * 4)
+    (store / "replay").mkdir(parents=True)
+    replayed = {"task": "replay", "messages": "[]", "images": [], "source": "arc", "id": "q1"}
+    (store / "replay" / "base-9B.jsonl").write_text(json.dumps(replayed) + "\n")
+    monkeypatch.setattr(job, "BARD", bard)
+    monkeypatch.setattr(job, "WORK", tmp_path / "work")
+    monkeypatch.setattr(job, "STORE", store)
+    monkeypatch.setattr(job, "CODE", Path(__file__).resolve().parents[2])
+    monkeypatch.setattr(job, "_require_own_halo", lambda env: None)
+    monkeypatch.setattr(job, "unpack", lambda archive, bard: None)
+    monkeypatch.setattr(job, "_run", lambda *args: None)
+
+    recipe, _ = job._prepare("org/base-9B", "even8", "run", replay=True)
+    rows = bard / "rows" / "even8" / "run.jsonl"
+    assert f"- {rows}\n" in recipe.read_text()
+    assert [json.loads(line)["task"] for line in rows.read_text().splitlines()].count("replay") == 1
+    assert len(rows.read_text().splitlines()) == 5
+    with pytest.raises(FileNotFoundError):
+        job._prepare("org/other", "even8", "run", replay=True)
+
+
+def test_the_replay_step_stores_the_answers_under_the_models_name(tmp_path, monkeypatch):
+    monkeypatch.setattr(job, "WORK", tmp_path / "work")
+    monkeypatch.setattr(job, "STORE", tmp_path / "store")
+
+    def answer(command, log, env):
+        options = dict(zip(command, command[1:], strict=False))
+        assert options["--model"] == "org/base-9B"
+        Path(options["--out"]).parent.mkdir(parents=True, exist_ok=True)
+        Path(options["--out"]).write_text("answers")
+
+    monkeypatch.setattr(job, "_run", answer)
+    job.replay("org/base-9B")
+    assert (tmp_path / "store" / "replay" / "base-9B.jsonl").read_text() == "answers"

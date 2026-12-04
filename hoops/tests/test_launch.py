@@ -86,3 +86,10 @@ def test_the_guard_runs_on_vllm_and_installs_its_checker_first():
     assert command[command.index("--flavor") + 1] == "h200"
     assert command[-1].startswith(launch.GUARD_SETUP)
     assert command[-1].endswith("python3 -m hoops.job guard --model m --run r")
+
+
+def test_the_replay_answers_come_from_vllm_on_a_gpu_with_no_setup():
+    command = launch.hf_command(CODE, "me/hoops", "replay", ["--model", "m"])
+    assert launch.VLLM_IMAGE in command
+    assert command[command.index("--flavor") + 1] == "h200"
+    assert command[-1] == f"cd {launch.CODE} && python3 -m hoops.job replay --model m"

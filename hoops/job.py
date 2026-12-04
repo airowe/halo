@@ -4,6 +4,7 @@ commands that start them.
     python -m hoops.job build --split train
     python -m hoops.job resume-check --model Qwen/Qwen3.5-4B
     python -m hoops.job train --model Qwen/Qwen3.5-4B --layout late12 --run 4b-late12
+    python -m hoops.job replay --model Qwen/Qwen3.5-4B
     python -m hoops.job score --model Qwen/Qwen3.5-4B --layout late12 --run 4b-late12 --split dev
     python -m hoops.job guard --model Qwen/Qwen3.5-4B --run 4b-late12
 
@@ -36,6 +37,7 @@ from hoops.checkpoints import (
 )
 from hoops.layouts import LAYOUTS
 from hoops.recipe import RECIPE, recipe_on
+from hoops.replay_items import mixed
 from hoops.rows import require_training_rows
 
 logger = logging.getLogger(__name__)
@@ -172,8 +174,15 @@ def _require_own_halo(env: dict[str, str]) -> None:
         raise RuntimeError(f"halo imports from {located}, not from {CODE}")
 
 
-def _prepare(model: str, layout: str, name: str, limit: int | None = None) -> tuple[Path, dict[str, str]]:
-    """Unpack the training rows, check them, write the run's recipe and decode the frames into Halo's row cache."""
+def _replay_rows(model: str) -> Path:
+    return STORE / "replay" / f"{Path(model).name}.jsonl"
+
+
+def _prepare(
+    model: str, layout: str, name: str, limit: int | None = None, replay: bool = False
+) -> tuple[Path, dict[str, str]]:
+    """Unpack the training rows, check them, write the run's recipe and decode the frames into Halo's row cache.
+    ``replay`` mixes in the answers the ``replay`` step stored for this model."""
     env = _halo_env()
     Path(env["TMPDIR"]).mkdir(parents=True, exist_ok=True)
     _require_own_halo(env)
@@ -182,8 +191,12 @@ def _prepare(model: str, layout: str, name: str, limit: int | None = None) -> tu
     lines = rows.read_text().splitlines()
     require_training_rows(json.loads(line) for line in lines)
     if limit:
+        lines = lines[:limit]
+    if replay:
+        lines = mixed(lines, _replay_rows(model).read_text().splitlines())
+    if limit or replay:
         rows = rows.with_name(f"{name}.jsonl")
-        rows.write_text("\n".join(lines[:limit]) + "\n")
+        rows.write_text("\n".join(lines) + "\n")
     recipe = WORK / "recipes" / f"{name}.yaml"
     recipe.parent.mkdir(parents=True, exist_ok=True)
     recipe.write_text(recipe_on((CODE / RECIPE).read_text(), rows))
@@ -200,9 +213,9 @@ def halo_command(model: str, recipe: Path, output: Path, **fields: object) -> li
     ]  # fmt: skip
 
 
-def train(model: str, layout: str, run: str) -> None:
+def train(model: str, layout: str, run: str, replay: bool = False) -> None:
     """One epoch. Run the same command again after a stop: it goes on from the last checkpoint in the store."""
-    recipe, env = _prepare(model, layout, run)
+    recipe, env = _prepare(model, layout, run, replay=replay)
     output, store = WORK / "checkpoints" / run, STORE / "checkpoints" / run
     logger.info("starting from %s", restore_newest(store, output) or "the base model")
     with Publisher(output, store):
@@ -268,6 +281,18 @@ def guard(model: str, run: str) -> None:
     shutil.copyfile(out, STORE / "results" / out.name)
 
 
+def replay(model: str) -> None:
+    """Store the model's own answers to the replay questions, for ``train --replay``."""
+    out = WORK / "replay" / _replay_rows(model).name
+    _run(
+        _module("hoops.replay", "--model", model, "--out", out),
+        Path("replay", f"{out.stem}.log"),
+        {"HF_HOME": str(WORK / "hf")},
+    )
+    _replay_rows(model).parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(out, _replay_rows(model))
+
+
 def parser() -> argparse.ArgumentParser:
     root = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     steps = root.add_subparsers(dest="step", required=True)
@@ -282,6 +307,7 @@ def parser() -> argparse.ArgumentParser:
     step.add_argument("--model", required=True)
     step.add_argument("--layout", choices=list(LAYOUTS), required=True)
     step.add_argument("--run", required=True)
+    step.add_argument("--replay", action="store_true", help="mix in the model's stored replay answers")
     step = steps.add_parser("score")
     step.add_argument("--model", required=True)
     step.add_argument("--layout", choices=list(LAYOUTS), required=True)
@@ -291,13 +317,22 @@ def parser() -> argparse.ArgumentParser:
     step = steps.add_parser("guard")
     step.add_argument("--model", required=True)
     step.add_argument("--run", required=True)
+    step = steps.add_parser("replay")
+    step.add_argument("--model", required=True)
     return root
 
 
 def main() -> None:
     options = vars(parser().parse_args())
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
-    steps = {"build": build, "resume-check": resume_check, "train": train, "score": score, "guard": guard}
+    steps = {
+        "build": build,
+        "resume-check": resume_check,
+        "train": train,
+        "score": score,
+        "guard": guard,
+        "replay": replay,
+    }
     steps[options.pop("step")](**options)
 
 
