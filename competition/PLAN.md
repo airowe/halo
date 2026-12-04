@@ -426,6 +426,29 @@ written and committed before the first answer was read. Nothing was trained on t
   "first touch to release" rule for catch or dribble cannot be scored here.
 - **No rerun.** The result is recorded whatever it is.
 
+**Result (one job, 7 minutes, $0.57; no unparsed answer).** 198 questions each.
+
+| Question | Larger class | Model | accuracy | balanced accuracy | right, by class | answers given |
+|---|---|---|---|---|---|---|
+| catch or dribble | dribble, 0.566 | base | 0.535 | 0.570 | catch 72 of 86, dribble 34 of 112 | 150 catch, 48 dribble |
+| | | replay 9B | 0.687 | 0.683 | catch 56 of 86, dribble 80 of 112 | 88 catch, 110 dribble |
+| contested or open | contested, 0.798 | base | 0.788 | 0.494 | contested 156 of 158, open 0 of 40 | 196 contested, 2 open |
+| | | replay 9B | 0.687 | 0.617 | contested 116 of 158, open 20 of 40 | 136 contested, 62 open |
+
+Change from the base, paired by clip (2,000 resamples):
+
+| Question | accuracy | balanced accuracy |
+|---|---|---|
+| catch or dribble | +0.152 (0.066 to 0.242) | +0.112 (0.035 to 0.195) |
+| contested or open | -0.101 (-0.177 to -0.025) | +0.123 (0.039 to 0.212) |
+
+- **Catch or dribble got better on both scores**, though nothing was trained on it. The adapter beats always answering
+  "dribble" by 12 points of accuracy; the base was below it.
+- **Contested or open is mixed.** The base answers "contested" almost every time, which matches the larger class and finds
+  no open shot. The adapter finds half the open shots and loses 40 contested ones, so balanced accuracy rises and plain
+  accuracy falls 10 points, to below always answering "contested".
+- 198 clips and one run: the intervals are wide.
+
 ## Running it: one set of steps, any host
 
 `hoops/job.py` holds the steps (`build`, `resume-check`, `train`, `score`), each one command in a container. They keep what
