@@ -99,13 +99,17 @@ These scores guided my choices, so the held-out table is the one to trust.
 
 | 5 dev games, 12 frames | Event | Result | Actor | Mean | Makes found |
 |---|---|---|---|---|---|
-| Base 9B, covered | [OPEN] | [OPEN] | [OPEN] | [OPEN] | [OPEN] |
+| Base 9B, covered | 0.601 | 0.669 | 0.307 | 0.526 | 0.110 |
 | Trained 4B, covered | 0.780 | 0.845 | 0.473 | 0.699 | 0.648 |
 | Trained 9B, first run, covered | 0.794 | 0.850 | 0.504 | 0.716 | 0.640 |
 | Trained 9B, with general questions, covered | [OPEN] | [OPEN] | [OPEN] | [OPEN] | [OPEN] |
+| Base 9B, visible | 0.622 | 0.790 | 0.291 | 0.567 | 0.401 |
 | Trained 9B, first run, visible | 0.811 | 0.946 | 0.496 | 0.751 | 0.907 |
 
-The 9B beat the 4B by 1.6 points (0.3 to 3.0), one seed each. That lead is fragile. BARD calls Washington's jersey gray in
+With the graphic covered, the first training run raised the 9B's mean by 19.0 points (95% interval 17.3 to 20.8). With it
+visible, the gain was 18.3 (16.7 to 20.0). Covered, the base model calls most shots missed and finds only 11% of makes.
+
+The trained 9B beat the 4B by 1.6 points (0.3 to 3.0), one seed each. That lead is fragile. BARD calls Washington's jersey gray in
 one dev game, and it looks white. If white also counts as right there, the lead is 1.3 points (-0.1 to 2.8), which could be
 noise. The tables use BARD's labels as shipped.
 
@@ -137,6 +141,8 @@ MMLU-Pro's drop in the first run has a 95% interval of 0.2 to 7.0 points.
   number could not be read at the moment of the shot. No person has checked those calls.
 - **Blocks, steals and turnovers.** In the dev games with the graphic covered, the first trained 9B found 0 of 35 blocks, 31 of
   74 steals and 53 of 127 turnovers. It found 186 of 190 free throws. An average over the 8 actions hides this.
+  The base model found 17 of the 35 blocks, but only by answering "block" on 776 of 1,179 questions. Training replaced that
+  guessing with almost never answering it.
 - **Catch or dribble, contested or open.** I wanted to train these too, but BARD has no labels for them. I hand-labelled 50
   training clips and tested open-weight models as labellers. None passed both questions. The one pass, 45 of 50 on catch or
   dribble, was matched by a rule that only used the time from first touch to release. I did not train on any of those labels.
