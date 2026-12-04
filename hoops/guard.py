@@ -24,7 +24,7 @@ from vllm import LLM, SamplingParams
 from vllm.lora.request import LoRARequest
 from vllm.sampling_params import StructuredOutputsParams
 
-from hoops.guard_items import choice_accuracy, choice_regex, mmlu_pro_prompt, mmstar_prompt, sample
+from hoops.guard_items import choice_correct, choice_regex, mmlu_pro_prompt, mmstar_prompt, paired_change, sample
 
 logger = logging.getLogger(__name__)
 
@@ -36,6 +36,7 @@ SAMPLE_SEED = 0
 MAX_MODEL_LEN = 8192
 MAX_LORA_RANK = 64
 IFEVAL_MAX_TOKENS = 1280
+RESAMPLES = 2000
 
 
 def _fetch(source: tuple[str, str, str]) -> Path:
@@ -58,7 +59,8 @@ def _generate(llm: LLM, conversations: list, params: list[SamplingParams], lora:
     return [output.outputs[0].text for output in outputs]
 
 
-def _score_model(llm: LLM, lora: LoRARequest | None) -> dict:
+def _score_model(llm: LLM, lora: LoRARequest | None) -> dict[str, list[bool]]:
+    """Whether each item was answered right, per benchmark."""
     mmlu = sample(pq.read_table(_fetch(MMLU_PRO)).to_pylist(), CHOICE_ITEMS, SAMPLE_SEED, key="question_id")
     mmstar = sample(pq.read_table(_fetch(MMSTAR)).to_pylist(), CHOICE_ITEMS, SAMPLE_SEED, key="index")
     ifeval = [json.loads(line) for line in _fetch(IFEVAL).read_text().splitlines()]
@@ -88,11 +90,15 @@ def _score_model(llm: LLM, lora: LoRARequest | None) -> dict:
         for ex, out in zip(examples, ifeval_out, strict=True)
     ]
     return {
-        "mmlu_pro": choice_accuracy([row["answer"] for row in mmlu], mmlu_out),
-        "mmstar": choice_accuracy([row["answer"] for row in mmstar], mmstar_out),
-        "ifeval_strict": sum(strict) / len(strict),
-        "ifeval_loose": sum(loose) / len(loose),
+        "mmlu_pro": choice_correct([row["answer"] for row in mmlu], mmlu_out),
+        "mmstar": choice_correct([row["answer"] for row in mmstar], mmstar_out),
+        "ifeval_strict": strict,
+        "ifeval_loose": loose,
     }
+
+
+def _means(items: dict[str, list[bool]]) -> dict[str, float]:
+    return {key: sum(correct) / len(correct) for key, correct in items.items()}
 
 
 def main() -> None:
@@ -113,10 +119,12 @@ def main() -> None:
         seed=args.seed,
     )
     report = {"model": args.model, "adapter": str(args.adapter) if args.adapter else None, "seed": args.seed}
-    report["base"] = _score_model(llm, None)
+    base = _score_model(llm, None)
+    report["base"] = _means(base)
     if args.adapter:
-        report["adapter_scores"] = _score_model(llm, LoRARequest("adapter", 1, str(args.adapter)))
-        report["delta"] = {key: report["adapter_scores"][key] - report["base"][key] for key in report["base"]}
+        adapter = _score_model(llm, LoRARequest("adapter", 1, str(args.adapter)))
+        report["adapter_scores"] = _means(adapter)
+        report["change"] = {key: paired_change(base[key], adapter[key], RESAMPLES, args.seed) for key in base}
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(report, indent=2) + "\n")
     logger.info("%s", json.dumps(report, indent=2))

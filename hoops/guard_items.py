@@ -1,4 +1,4 @@
-"""The general-skills guard's items: fixed samples of MMLU-Pro (text) and MMStar (vision), their prompts and scores.
+"""The general-skills guard's items: fixed samples of MMLU-Pro (text) and MMStar (vision), their prompts and scores, and an adapter's change from its base.
 
 IFEval items need no prompt work; its checker runs in :mod:`hoops.guard`, beside vLLM.
 """
@@ -30,8 +30,26 @@ def choice_regex(n_options: int) -> str:
     return f"[A-{CHOICE_LETTERS[n_options - 1]}]"
 
 
-def choice_accuracy(golds: list[str], outputs: list[str]) -> float:
+def choice_correct(golds: list[str], outputs: list[str]) -> list[bool]:
     """Exact letter match after stripping whitespace; anything else, an empty output included, is wrong."""
     if len(golds) != len(outputs):
         raise ValueError(f"{len(golds)} golds but {len(outputs)} outputs")
-    return sum(gold == output.strip() for gold, output in zip(golds, outputs, strict=True)) / len(golds)
+    return [gold == output.strip() for gold, output in zip(golds, outputs, strict=True)]
+
+
+def choice_accuracy(golds: list[str], outputs: list[str]) -> float:
+    correct = choice_correct(golds, outputs)
+    return sum(correct) / len(correct)
+
+
+def paired_change(base: list[bool], adapter: list[bool], resamples: int, seed: int) -> dict:
+    """``{"change", "interval"}``: the adapter's score less the base's on the same items, with the 95% interval from
+    resampling items; raises unless both answered the same number."""
+    if len(base) != len(adapter):
+        raise ValueError(f"{len(base)} base items but {len(adapter)} adapter items")
+    gaps, rng = [int(a) - int(b) for a, b in zip(adapter, base, strict=True)], random.Random(seed)
+    drawn = sorted(sum(rng.choices(gaps, k=len(gaps))) / len(gaps) for _ in range(resamples))
+    return {
+        "change": sum(gaps) / len(gaps),
+        "interval": (drawn[int(0.025 * resamples)], drawn[int(0.975 * resamples) - 1]),
+    }

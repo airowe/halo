@@ -175,3 +175,24 @@ def test_scoring_reads_the_adapter_from_the_last_checkpoint(tmp_path, monkeypatc
     assert {path.name for path in (tmp_path / "store" / "results").iterdir()} == {
         f"run-even8-dev{suffix}{end}" for end in (".json", ".outputs.jsonl", "-masked.json", "-masked.outputs.jsonl")
     }
+
+
+def test_the_guard_reads_the_adapter_from_the_last_checkpoint_and_stores_its_report(tmp_path, monkeypatch):
+    monkeypatch.setattr(job, "WORK", tmp_path / "work")
+    monkeypatch.setattr(job, "STORE", tmp_path / "store")
+    checkpoint = tmp_path / "store" / "checkpoints" / "run" / "checkpoint-20"
+    checkpoint.mkdir(parents=True)
+    (checkpoint / "adapter_config.json").write_text("{}")
+    (checkpoint / "adapter_model.safetensors").write_text("trained")
+    (checkpoint / "trainer_state.json").write_text(json.dumps({"global_step": 20, "max_steps": 20}))
+
+    def guard(command, log, env):
+        options = dict(zip(command, command[1:], strict=False))
+        assert options["--model"] == "base"
+        assert (Path(options["--adapter"]) / "adapter_model.safetensors").read_text() == "trained"
+        Path(options["--out"]).parent.mkdir(parents=True, exist_ok=True)
+        Path(options["--out"]).write_text("scored")
+
+    monkeypatch.setattr(job, "_run", guard)
+    job.guard("base", "run")
+    assert (tmp_path / "store" / "results" / "guard-run.json").read_text() == "scored"

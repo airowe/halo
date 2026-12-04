@@ -5,6 +5,7 @@ commands that start them.
     python -m hoops.job resume-check --model Qwen/Qwen3.5-4B
     python -m hoops.job train --model Qwen/Qwen3.5-4B --layout late12 --run 4b-late12
     python -m hoops.job score --model Qwen/Qwen3.5-4B --layout late12 --run 4b-late12 --split dev
+    python -m hoops.job guard --model Qwen/Qwen3.5-4B --run 4b-late12
 
 ``/mnt/halo`` is the store that outlives a job (a bucket or a host folder): tars of rows and frames per split, the
 checkpoints, results and logs. ``/work`` is local disk, where frames, Halo's row cache and the running job's
@@ -231,6 +232,15 @@ def resume_check(model: str, layout: str) -> None:
         raise SystemExit(f"the resumed run does not repeat the whole one: {gaps}")
 
 
+def _adapter(run: str) -> Path:
+    """The finished run's adapter, copied to local disk."""
+    adapter = WORK / "adapters" / run
+    adapter.mkdir(parents=True, exist_ok=True)
+    for file in ("adapter_config.json", "adapter_model.safetensors"):
+        shutil.copyfile(finished_checkpoint(STORE / "checkpoints" / run) / file, adapter / file)
+    return adapter
+
+
 def score(model: str, layout: str, run: str | None, split: str, limit: int | None = None) -> None:
     """Score a run, or the base model, twice: on the frames as they are, and with the score graphic covered."""
     unpack(STORE / "bard" / split, BARD)
@@ -240,17 +250,22 @@ def score(model: str, layout: str, run: str | None, split: str, limit: int | Non
     if limit:
         command += ["--limit", str(limit)]
     if run:
-        adapter = WORK / "adapters" / run
-        adapter.mkdir(parents=True, exist_ok=True)
-        for file in ("adapter_config.json", "adapter_model.safetensors"):
-            shutil.copyfile(finished_checkpoint(STORE / "checkpoints" / run) / file, adapter / file)
-        command += ["--adapter", str(adapter)]
+        command += ["--adapter", str(_adapter(run))]
     for suffix, extra in (("", []), ("-masked", ["--mask-score"])):
         out = WORK / "results" / f"{name}{suffix}.json"
         _run([*command, "--out", str(out), *extra], Path("score", f"{name}{suffix}.log"), env)
         (STORE / "results").mkdir(parents=True, exist_ok=True)
         for path in (out, out.with_suffix(".outputs.jsonl")):
             shutil.copyfile(path, STORE / "results" / path.name)
+
+
+def guard(model: str, run: str) -> None:
+    """Score the base model and the run's adapter on the same general-skills items."""
+    out = WORK / "results" / f"guard-{run}.json"
+    command = _module("hoops.guard", "--model", model, "--adapter", _adapter(run), "--out", out)
+    _run(command, Path("guard", f"{run}.log"), {"HF_HOME": str(WORK / "hf")})
+    (STORE / "results").mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(out, STORE / "results" / out.name)
 
 
 def parser() -> argparse.ArgumentParser:
@@ -273,13 +288,16 @@ def parser() -> argparse.ArgumentParser:
     step.add_argument("--run", help="the run whose adapter to score; the base model without it")
     step.add_argument("--split", choices=("dev", "eval"), required=True)
     step.add_argument("--limit", type=int, help="only the first N rows, to try the path")
+    step = steps.add_parser("guard")
+    step.add_argument("--model", required=True)
+    step.add_argument("--run", required=True)
     return root
 
 
 def main() -> None:
     options = vars(parser().parse_args())
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
-    steps = {"build": build, "resume-check": resume_check, "train": train, "score": score}
+    steps = {"build": build, "resume-check": resume_check, "train": train, "score": score, "guard": guard}
     steps[options.pop("step")](**options)
 
 

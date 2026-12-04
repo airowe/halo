@@ -22,6 +22,16 @@ BUNDLES = Path.home() / ".cache" / "halo-hoops"
 
 BUILD_IMAGE = "python:3.12-bookworm"
 BUILD_SETUP = "apt-get update -q && apt-get install -yq ffmpeg && pip install -q 'huggingface_hub>=0.34' pillow"
+# IFEval's checker. lm-eval goes in without its dependencies, which would replace the image's torch; the rest are held
+# to the versions the image already has.
+GUARD_SETUP = (
+    "python3 -m pip freeze | grep -vE '\\+|@ ' > /tmp/image-constraints.txt"
+    " && python3 -m pip install -q --no-deps lm-eval==0.4.13"
+    " && python3 -m pip install -q -c /tmp/image-constraints.txt evaluate jsonlines numexpr pybind11 pytablewriter"
+    " rouge-score sacrebleu scikit-learn sqlitedict tqdm-multiprocess zstandard dill word2number more_itertools"
+    " langdetect immutabledict nltk"
+)
+SETUPS = {"build": BUILD_SETUP, "guard": GUARD_SETUP}
 REGISTRY = "public.ecr.aws/whitecircle/halo"
 VLLM_IMAGE = f"{REGISTRY}:vllm-0.32.0-1.3.0"
 # The image follows the GPU's generation: no Halo image runs on both.
@@ -33,7 +43,7 @@ HALO_IMAGES = {
 
 # Hugging Face Jobs stops a job at its timeout, 30 minutes unless set, and bills by the minute.
 HF_CPU, HF_GPU = "cpu-upgrade", "h200"
-HF_TIMEOUTS = {"build": "6h", "resume-check": "40m", "train": "6h", "score": "2h"}
+HF_TIMEOUTS = {"build": "6h", "resume-check": "40m", "train": "6h", "score": "2h", "guard": "1h"}
 
 
 def export_code(repo: Path, bundles: Path) -> Path:
@@ -56,11 +66,11 @@ def export_code(repo: Path, bundles: Path) -> Path:
 
 def _inside(step: str, step_args: list[str]) -> str:
     command = f"cd {CODE} && python3 -m hoops.job {shlex.join([step, *step_args])}"
-    return f"{BUILD_SETUP} && {command}" if step == "build" else command
+    return f"{SETUPS[step]} && {command}" if step in SETUPS else command
 
 
 def _image(step: str, gpu: str) -> str:
-    return {"build": BUILD_IMAGE, "score": VLLM_IMAGE}.get(step, HALO_IMAGES[gpu])
+    return {"build": BUILD_IMAGE, "score": VLLM_IMAGE, "guard": VLLM_IMAGE}.get(step, HALO_IMAGES[gpu])
 
 
 def _bucket_code(code: Path, bucket: str) -> str:

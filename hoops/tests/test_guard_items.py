@@ -2,7 +2,15 @@ import re
 
 import pytest
 
-from hoops.guard_items import choice_accuracy, choice_regex, mmlu_pro_prompt, mmstar_prompt, sample
+from hoops.guard_items import (
+    choice_accuracy,
+    choice_correct,
+    choice_regex,
+    mmlu_pro_prompt,
+    mmstar_prompt,
+    paired_change,
+    sample,
+)
 
 SEED = 0
 
@@ -45,3 +53,26 @@ def test_choice_accuracy_counts_unparsed_as_wrong():
 def test_choice_accuracy_refuses_mismatched_lengths():
     with pytest.raises(ValueError, match="2 golds but 1 outputs"):
         choice_accuracy(["A", "B"], ["A"])
+
+
+def test_choice_correct_marks_each_item():
+    assert choice_correct(["A", "B", "C"], ["A", " B", "D"]) == [True, True, False]
+
+
+def test_an_adapter_that_answers_as_the_base_does_has_no_change():
+    base = [True, False] * 50
+    assert paired_change(base, list(base), resamples=200, seed=SEED) == {"change": 0.0, "interval": (0.0, 0.0)}
+
+
+def test_the_change_is_paired_by_item():
+    base = [True] * 100
+    adapter = [False] * 10 + [True] * 90
+    report = paired_change(base, adapter, resamples=500, seed=SEED)
+    low, high = report["interval"]
+    assert report["change"] == pytest.approx(-0.10)
+    assert -0.20 < low < -0.10 < high < 0.0
+
+
+def test_the_change_refuses_different_item_counts():
+    with pytest.raises(ValueError, match="2 base items but 1 adapter items"):
+        paired_change([True, False], [True], resamples=10, seed=SEED)

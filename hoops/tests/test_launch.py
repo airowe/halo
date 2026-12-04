@@ -78,3 +78,11 @@ def test_a_bad_step_is_refused_before_a_command_is_printed(monkeypatch, capsys):
     with pytest.raises(SystemExit):
         launch.main()
     assert capsys.readouterr().out == ""
+
+
+def test_the_guard_runs_on_vllm_and_installs_its_checker_first():
+    command = launch.hf_command(CODE, "me/hoops", "guard", ["--model", "m", "--run", "r"])
+    assert launch.VLLM_IMAGE in command
+    assert command[command.index("--flavor") + 1] == "h200"
+    assert command[-1].startswith(launch.GUARD_SETUP)
+    assert command[-1].endswith("python3 -m hoops.job guard --model m --run r")
