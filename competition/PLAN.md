@@ -166,6 +166,70 @@ short ones, so the winner is a usable 4B. The 9B then trains once, on the winnin
 all 9 eval games, one dev game and two train games. The published actor baselines on the eval games used that wording. Every
 game is rebuilt from one commit, and the base models are scored again beside the adapter.
 
+## Layout comparison and the 9B (Dec 3 to 4, Hugging Face Jobs, one H200)
+
+Each run is one epoch, 1,527 steps, LoRA r 32, seed 0, trained by Halo in the `hopper-1.3.0` image and scored in the vLLM
+image on the 5 dev games (2,564 rows). Scores are event balanced accuracy, result accuracy over its three strata, actor
+exact match and recall on makes, each with its 95% interval from resampling clips.
+
+**Score graphic covered (what the rule reads):**
+
+| Run | event | result | actor | mean | makes |
+|---|---|---|---|---|---|
+| 4B `even8` | 0.758 (0.746 to 0.771) | 0.858 (0.832 to 0.883) | 0.404 (0.368 to 0.442) | 0.673 | 0.657 (0.608 to 0.706) |
+| 4B `late12` | 0.780 (0.767 to 0.794) | 0.845 (0.815 to 0.872) | 0.473 (0.436 to 0.510) | 0.699 | 0.648 (0.598 to 0.698) |
+| 4B `late15` | 0.797 (0.784 to 0.811) | 0.847 (0.815 to 0.876) | 0.492 (0.454 to 0.530) | 0.712 | 0.679 (0.628 to 0.727) |
+| 9B `late12` | 0.794 (0.779 to 0.808) | 0.850 (0.823 to 0.875) | 0.504 (0.465 to 0.542) | 0.716 | 0.640 (0.590 to 0.690) |
+
+**Score graphic visible:**
+
+| Run | event | result | actor | makes |
+|---|---|---|---|---|
+| 4B `even8` | 0.801 | 0.940 | 0.413 | 0.885 (0.852 to 0.916) |
+| 4B `late12` | 0.813 | 0.950 | 0.455 | 0.893 (0.860 to 0.925) |
+| 4B `late15` | 0.833 (0.818 to 0.848) | 0.942 (0.918 to 0.964) | 0.505 (0.468 to 0.543) | 0.918 (0.890 to 0.946) |
+| 9B `late12` | 0.811 (0.797 to 0.824) | 0.946 (0.926 to 0.965) | 0.496 (0.459 to 0.534) | 0.907 (0.875 to 0.936) |
+
+**The rule's outcome: `late12`.** It beat `even8` by 0.026 (0.013 to 0.039) with no task more than 2 points lower. `late15`
+beat `late12` by 0.013 (0.001 to 0.025), under the 2 points the rule asks for, so it did not take the place. The gain is
+almost all on actor and event; result did not move.
+
+**The 9B over the 4B, both on `late12`:** 0.016 (0.003 to 0.030) on the mean, most of it on actor. One seed each.
+
+**Every model reads the make off the graphic.** Covering it drops recall on makes from about 0.90 to about 0.65 in all
+four runs, and the 9B is no better than the 4B. The "rebound listed, so it missed" rule scores 0.894 exact and 0.667 over
+the strata on the same shots (696 of them); with the graphic covered the models score 0.80 to 0.81 exact and 0.845 to
+0.858 over the strata, and find 0.88 to 0.93 of the misses with no rebound, which the rule cannot. Seeing the ball go in
+is the weak point, and actor is still wrong half the time.
+
+**Muse Wonder 1.0 on half the dev clips** (Meta's hosted model, untrained, 12 frames, graphic covered, reasoning effort
+minimal, 1,274 questions from 593 clips, every other clip of each game). Its answers are never training data.
+
+| Model | event | result | actor | mean | makes |
+|---|---|---|---|---|---|
+| Muse Wonder 1.0 | 0.736 (0.711 to 0.761) | 0.665 (0.606 to 0.723) | 0.476 (0.421 to 0.532) | 0.626 | 0.475 (0.405 to 0.552) |
+| 4B `late12` | 0.784 (0.765 to 0.804) | 0.837 (0.796 to 0.877) | 0.446 (0.396 to 0.500) | 0.689 | 0.650 (0.576 to 0.719) |
+| 9B `late12` | 0.799 (0.779 to 0.819) | 0.847 (0.808 to 0.882) | 0.476 (0.420 to 0.528) | 0.708 | 0.638 (0.565 to 0.707) |
+
+The 4B leads Muse Wonder by 0.064 (0.031 to 0.096) and the 9B by 0.082 (0.049 to 0.112). Muse Wonder matches the 9B on
+actor and loses on result. It often gives two event letters, so every tag is right on only 0.288 of its event answers.
+
+**Time and cost, measured.** An H200 is $5.00 an hour, billed by the minute.
+
+| Job | Time | Cost |
+|---|---|---|
+| 4B `even8` train | 2 h 10 min | $10.83 |
+| 4B `late12` train | 2 h 56 min | $14.67 |
+| 4B `late15` train (after a 32-minute out-of-memory failure) | 3 h 34 min | $17.83 + $2.66 |
+| 4B dev scoring, visible and covered | 10 to 12.5 min each | about $2.80 for three |
+| 9B `late12` train (28.5 min of it setup; peak 40.3 GB) | 3 h 55 min | $19.65 |
+| 9B dev scoring | 14 min | $1.18 |
+| Muse Wonder, 1,274 questions | | $26.81 of Meta credit |
+
+Hugging Face credit: $63.80 of $150 spent in all, with image builds, the resume check and frame uploads; $86.20 is left.
+The adapters are private in the `airowe/halo-hoops` bucket under `checkpoints/<run>/checkpoint-1527`, the scores and every
+answer under `results/`.
+
 ## Running it: one set of steps, any host
 
 `hoops/job.py` holds the steps (`build`, `resume-check`, `train`, `score`), each one command in a container. They keep what
@@ -414,5 +478,5 @@ The three eval teams hold 193 of the 1,312 eval actor rows. The last two rows ar
 - Sync the public fork's `competition` branch: it is still at e4048dd7, so it does not hold `base_commit` db5cca3f.
 - Post the reply to whitecircle/halo#309 (draft in the session notes folder).
 - White Circle: is publishing clip references instead of frames acceptable.
-- Where the runs happen and their budget ([Running it](#running-it-one-set-of-steps-any-host)).
+- What to train next: the 9B and the 4B both lean on the score graphic for makes, and actor is right half the time. A second 9B seed or any further run needs a new yes.
 - Once the GPU is chosen, set `run.hardware` in `submission.yaml` and the training line in `SUBMISSION.md`.
