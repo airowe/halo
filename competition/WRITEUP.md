@@ -9,12 +9,14 @@ Track: `ft-hf`, post-training Qwen3.5-9B with Halo, for the White Circle Halo Co
 I fine-tuned Qwen3.5-9B to look at 12 frames of a basketball clip and answer three questions: what happened, whether the
 shot went in, and which player did it. The training labels come from BARD, a public dataset of NBA broadcast clips.
 
-**Result:** [OPEN: one sentence with base and trained scores on the 9 held-out games.]
+**Result:** on 9 held-out games, training raised the mean score over the three questions from 0.532 to 0.705 with the
+broadcast's score graphic covered, and from 0.559 to 0.750 with it visible.
 
 Two findings may help anyone training on sports video:
 
-- **The model reads the scoreboard.** With the score graphic visible, the trained 9B finds 91% of made shots. With it
-  covered, it finds 64%. All four models I trained show the same drop. I report both numbers.
+- **The model reads the scoreboard.** With the score graphic visible, the final 9B finds 89% of made shots in the held-out
+  games. With it covered, it finds 64%. All five models I trained show a drop like this on the dev games. I report both
+  numbers.
 - **Where the frames go matters.** Moving from 8 evenly spaced frames to 12 packed around the likely shot raised the 4B's
   mean score by 2.6 points, mostly on naming the player.
 
@@ -84,14 +86,21 @@ memory. It now reads 32 at a time. For the rows here, that cut peak memory to ab
 
 ### Held-out games
 
-[OPEN: base 9B and final 9B on the 9 eval games, same 12 frames and same wording, 3 seeds, with intervals.]
+The final model is the second 9B run, the one with general questions mixed in. The base and final 9B answered the same 4,730
+questions, with the same 12 frames and wording. Each score is the average of three scoring runs (seeds 0, 1 and 2).
 
 | 9 eval games | Event | Result | Actor | Mean | Makes found |
 |---|---|---|---|---|---|
-| Base 9B, graphic visible | [OPEN] | [OPEN] | [OPEN] | [OPEN] | [OPEN] |
-| Trained 9B, graphic visible | [OPEN] | [OPEN] | [OPEN] | [OPEN] | [OPEN] |
-| Base 9B, graphic covered | [OPEN] | [OPEN] | [OPEN] | [OPEN] | [OPEN] |
-| Trained 9B, graphic covered | [OPEN] | [OPEN] | [OPEN] | [OPEN] | [OPEN] |
+| Base 9B, graphic visible | 0.631 | 0.759 | 0.289 | 0.559 | 0.290 |
+| Final 9B, graphic visible | 0.833 | 0.924 | 0.494 | 0.750 | 0.895 |
+| Base 9B, graphic covered | 0.621 | 0.700 | 0.275 | 0.532 | 0.173 |
+| Final 9B, graphic covered | 0.804 | 0.846 | 0.464 | 0.705 | 0.644 |
+
+The mean rose 17.3 points with the graphic covered (95% interval 16.1 to 18.6) and 19.1 with it visible (17.9 to 20.3). The
+intervals come from resampling the 2,203 clips on seed 0, with both models on the same draw.
+
+The three seeds say little about luck, because the models always pick their most likely answer. The base gave identical
+answers on all three. The final model changed at most 43 of 4,730 answers from seed 0, and its mean moved by about 0.1 points.
 
 ### Dev games
 
@@ -102,14 +111,19 @@ These scores guided my choices, so the held-out table is the one to trust.
 | Base 9B, covered | 0.601 | 0.669 | 0.307 | 0.526 | 0.110 |
 | Trained 4B, covered | 0.780 | 0.845 | 0.473 | 0.699 | 0.648 |
 | Trained 9B, first run, covered | 0.794 | 0.850 | 0.504 | 0.716 | 0.640 |
-| Trained 9B, with general questions, covered | [OPEN] | [OPEN] | [OPEN] | [OPEN] | [OPEN] |
+| Final 9B, with general questions, covered | 0.791 | 0.834 | 0.502 | 0.709 | 0.599 |
 | Base 9B, visible | 0.622 | 0.790 | 0.291 | 0.567 | 0.401 |
 | Trained 9B, first run, visible | 0.811 | 0.946 | 0.496 | 0.751 | 0.907 |
+| Final 9B, with general questions, visible | 0.821 | 0.943 | 0.488 | 0.751 | 0.896 |
 
 With the graphic covered, the first training run raised the 9B's mean by 19.0 points (95% interval 17.3 to 20.8). With it
 visible, the gain was 18.3 (16.7 to 20.0). Covered, the base model calls most shots missed and finds only 11% of makes.
 
-The trained 9B beat the 4B by 1.6 points (0.3 to 3.0), one seed each. That lead is fragile. BARD calls Washington's jersey gray in
+Mixing in general questions cost little here. Covered, the final 9B's mean is 0.7 points below the first run's, which could
+be noise (95% interval of the change -1.8 to 0.4). It does find 4.1 points fewer makes (0.3 to 7.8). Visible, the two means
+are level.
+
+The first trained 9B beat the 4B by 1.6 points (0.3 to 3.0), one seed each. That lead is fragile. BARD calls Washington's jersey gray in
 one dev game, and it looks white. If white also counts as right there, the lead is 1.3 points (-0.1 to 2.8), which could be
 noise. The tables use BARD's labels as shipped.
 
@@ -119,35 +133,39 @@ reasoning setting, so this is not its best score.
 
 ### General skills
 
-| | Base 9B | First run | With general questions |
+| | Base 9B | First run | Final, with general questions |
 |---|---|---|---|
-| MMLU-Pro (500) | 0.520 | 0.484 | [OPEN] |
-| MMStar (500) | 0.672 | 0.692 | [OPEN] |
-| IFEval strict (541) | 0.828 | 0.845 | [OPEN] |
-| IFEval loose (541) | 0.874 | 0.872 | [OPEN] |
+| MMLU-Pro (500) | 0.520 | 0.484 | 0.500 |
+| MMStar (500) | 0.672 | 0.692 | 0.706 |
+| IFEval strict (541) | 0.828 | 0.845 | 0.839 |
+| IFEval loose (541) | 0.874 | 0.872 | 0.876 |
 
 Multiple-choice answers were forced to a single letter with no reasoning, so these are not comparable with published scores.
 MMLU-Pro's drop in the first run has a 95% interval of 0.2 to 7.0 points.
 
-[OPEN: whether the second run passed its rule, and which adapter is the final one.]
+The second run passed its rule with nothing to spare. MMLU-Pro is 2.0 points below the base (10 questions of 500), exactly
+the limit I had set, with a 95% interval from a 4.4-point drop to a 0.4-point gain. The drop is smaller than in the first
+run, but I can't say it is gone. The other three scores are above the base, and the covered dev mean of 0.709 cleared 0.706.
+I chose this run as the final model before scoring the held-out games.
 
 ## What does not work
 
-- **Seeing the ball go in.** With the graphic covered, the first trained 9B misses 36% of made shots. A larger model
-  and more frames did not fix it. Covering the graphic does not hide the arena's own boards or the cut to the scorer after a
+- **Seeing the ball go in.** With the graphic covered, the final 9B misses 36% of made shots in the held-out games. A
+  larger model and more frames did not fix it. Covering the graphic does not hide the arena's own boards or the cut to the scorer after a
   make.
-- **Naming the shooter.** The first trained 9B gets the number and colour right half the time. Its most common mistake is the
-  right team and the wrong number (39% of answers). I had a coding agent inspect 10 of those clips. In all 10 the shooter's
+- **Naming the shooter.** In the held-out games the final 9B gets the number and colour right 46% of the time with the graphic
+  covered and 49% with it visible. Its most common mistake is the right team and the wrong number (43% of answers, covered).
+  I had a coding agent inspect 10 wrong-number answers by the first trained 9B on the dev games. In all 10 the shooter's
   number could not be read at the moment of the shot. No person has checked those calls.
-- **Blocks, steals and turnovers.** In the dev games with the graphic covered, the first trained 9B found 0 of 35 blocks, 31 of
-  74 steals and 53 of 127 turnovers. It found 186 of 190 free throws. An average over the 8 actions hides this.
-  The base model found 17 of the 35 blocks, but only by answering "block" on 776 of 1,179 questions. Training replaced that
-  guessing with almost never answering it.
+- **Blocks, steals and turnovers.** In the held-out games with the graphic covered (seed 0), the final 9B found 1 of 74
+  blocks, 76 of 146 steals and 103 of 254 turnovers. It found 401 of 408 free throws. An average over the 8 actions hides
+  this. The base model found 40 of the 74 blocks, but only by answering "block" on 1,381 of 2,194 questions. Training
+  replaced that guessing with almost never answering it.
 - **Catch or dribble, contested or open.** I wanted to train these too, but BARD has no labels for them. I hand-labelled 50
   training clips and tested open-weight models as labellers. None passed both questions. The one pass, 45 of 50 on catch or
   dribble, was matched by a rule that only used the time from first touch to release. I did not train on any of those labels.
   [OPEN: scores on my 200 hand-labelled eval shots.]
-- **One seed.** Each model was trained once. The intervals cover which clips were drawn, not how much training varies.
+- **One training seed.** Each model was trained once. The intervals cover which clips were drawn, not how much training varies.
 - **One league.** Every clip is from an NBA broadcast in 2024-25. I have not tested college, high school or phone video.
 
 ## Reproduce it
@@ -162,22 +180,25 @@ Each command prints the HuggingFace Jobs commands that run the step:
 ```bash
 python3 -m hoops.launch hf --bucket NAMESPACE/halo-hoops build --split train
 python3 -m hoops.launch hf --bucket NAMESPACE/halo-hoops build --split dev
+python3 -m hoops.launch hf --bucket NAMESPACE/halo-hoops build --split eval
 python3 -m hoops.launch hf --bucket NAMESPACE/halo-hoops replay --model Qwen/Qwen3.5-9B
 python3 -m hoops.launch hf --bucket NAMESPACE/halo-hoops train --model Qwen/Qwen3.5-9B --layout late12 --run 9b-late12-replay --replay
 python3 -m hoops.launch hf --bucket NAMESPACE/halo-hoops score --model Qwen/Qwen3.5-9B --layout late12 --run 9b-late12-replay --split dev
+python3 -m hoops.launch hf --bucket NAMESPACE/halo-hoops score --model Qwen/Qwen3.5-9B --layout late12 --run 9b-late12-replay --split eval --seeds 0 1 2
 python3 -m hoops.launch hf --bucket NAMESPACE/halo-hoops guard --model Qwen/Qwen3.5-9B --run 9b-late12-replay
 ```
 
-Leave out `--run` in the `score` step to score the base model.
+Leave out `--run` in a `score` step to score the base model.
 
-The first 9B run took 3 h 55 min on one H200 and cost $19.65. Scoring the dev games took 14 minutes. [OPEN: second run's time
-and cost.] [OPEN: the single command that scores a model on the public eval data.]
+The first 9B run took 3 h 55 min on one H200 and cost $19.65. The final run took 4 h 4 min and cost $20.35, plus $0.33 to
+generate the general answers. Scoring the final model took 14 minutes on the dev games and about an hour on the held-out
+games at three seeds. [OPEN: the single command that scores a model on the public eval data.]
 
 ## Platforms used
 
 | Platform | What ran there | How much |
 |---|---|---|
-| HuggingFace Jobs and storage | Frame building, all the finished training runs, their scoring, the general-skills comparison | $64.30 of credit before the second 9B run [OPEN: final total] |
+| HuggingFace Jobs and storage | Frame building, all the finished training runs, their scoring, the general-skills comparison | $87.97 of credit before the held-out scoring, which added about $9 [OPEN: final total] |
 | Modal | Early smoke tests, the first scores of untrained models, and a 9B run I stopped at step 709 of 1,527 | $43.99 |
 | Baseten | Open-weight models tested as labellers for catch/dribble and contested/open | About $4 at list price [OPEN: confirm] |
 | Nebius Token Factory | One more labeller, Inkling 2 Small | $0.60 at list price |
