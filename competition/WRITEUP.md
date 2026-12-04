@@ -237,13 +237,13 @@ games at three seeds, with the graphic visible and covered.
 |---|---|---|
 | HuggingFace Jobs and storage | Frame building, all the finished training runs, their scoring, the general-skills comparison | $99.86 of credit so far [OPEN: final total] |
 | Modal | Early smoke tests, the first scores of untrained models, and a 9B run I stopped at step 709 of 1,527 | $43.99 |
-| Baseten | Open-weight models tested as labellers for catch/dribble and contested/open | About $4 at list price [OPEN: confirm] |
+| Baseten | Open-weight models tested as labellers for catch/dribble and contested/open | About $4 at list price |
 | Nebius Token Factory | One more labeller, Inkling 2 Small | $0.60 at list price |
 | Meta Model API | Muse Wonder 1.0, for comparison only | $26.81 of credit |
 
 No hosted model's answers were used for training. The only model-written training answers are the base 9B's own.
 
-I worked with Claude Code (Claude Opus 5.5), which wrote most of the code and ran the jobs. [OPEN: Adam to confirm wording.]
+I worked with Claude Code (Claude Opus 5.5 and Claude Fable 5.2), which wrote most of the code and ran the jobs.
 
 ## Third-party materials
 
