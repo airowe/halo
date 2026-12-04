@@ -370,6 +370,9 @@ Cost: $0.33 for the answers (one 16-second failed start included), $20.35 for 24
 scoring and $0.43 for the guard, $22.26 of the $30 allowed. One seed each, so the two adapters differ by less than a
 second seed might.
 
+**Adam chose the replay 9B (Dec 4)** as the adapter to submit: `checkpoints/9b-late12-replay/checkpoint-1670`. The first
+9B stays in the bucket as the comparison.
+
 ## Running it: one set of steps, any host
 
 `hoops/job.py` holds the steps (`build`, `resume-check`, `train`, `score`), each one command in a container. They keep what
@@ -619,4 +622,5 @@ The three eval teams hold 193 of the 1,312 eval actor rows. The last two rows ar
 - Post the reply to whitecircle/halo#309 (draft in the session notes folder).
 - White Circle: is publishing clip references instead of frames acceptable.
 - What to train next: the 9B and the 4B both lean on the score graphic for makes, and actor is right half the time. A second 9B seed or any further run needs a new yes.
-- Once the GPU is chosen, set `run.hardware` in `submission.yaml` and the training line in `SUBMISSION.md`.
+- Fill `submission.yaml` and the training line in `SUBMISSION.md` for the replay 9B: `run.hardware` is `H200`, the
+  training command is `python -m hoops.job train --model Qwen/Qwen3.5-9B --layout late12 --run 9b-late12-replay --replay`.
