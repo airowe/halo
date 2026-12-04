@@ -338,6 +338,38 @@ The rule, written before the training run started:
 
 If it fails either line there is no tuning and no rerun: both adapters' numbers are reported and Adam chooses.
 
+**Result: it passes both lines, the first one exactly at the limit.** 2,293 of the 2,382 answers were kept (390 ARC, 399
+CommonsenseQA, 391 MedMCQA, 1,113 Dolly), so the run trained on 26,712 rows for 1,670 steps, with a final loss of 0.119.
+
+General skills, change from the base 9B, paired by item (2,000 resamples):
+
+| Check | base | first 9B | replay 9B |
+|---|---|---|---|
+| MMLU-Pro (500) | 0.520 | 0.484, -0.036 (-0.070 to -0.002) | 0.500, -0.020 (-0.044 to 0.004) |
+| MMStar (500) | 0.672 | 0.692, +0.020 (-0.018 to 0.058) | 0.706, +0.034 (0.002 to 0.066) |
+| IFEval strict (541) | 0.828 | 0.845, +0.017 (-0.011 to 0.044) | 0.839, +0.011 (-0.013 to 0.037) |
+| IFEval loose (541) | 0.874 | 0.872, -0.002 (-0.028 to 0.022) | 0.876, +0.002 (-0.022 to 0.028) |
+
+The MMLU-Pro drop went from 18 questions to 10 of 500. Ten is exactly 2 points, the most the rule allows, and the
+interval now reaches zero.
+
+The 5 dev games, 2,564 rows, no unparsed answer:
+
+| Graphic | Run | event | result | actor | mean | makes |
+|---|---|---|---|---|---|---|
+| covered | first 9B | 0.794 (0.779 to 0.808) | 0.850 (0.823 to 0.875) | 0.504 (0.465 to 0.542) | 0.716 | 0.640 (0.590 to 0.690) |
+| covered | replay 9B | 0.791 (0.778 to 0.804) | 0.834 (0.807 to 0.860) | 0.502 (0.463 to 0.541) | 0.709 | 0.599 (0.550 to 0.650) |
+| visible | first 9B | 0.811 (0.797 to 0.824) | 0.946 (0.926 to 0.965) | 0.496 (0.459 to 0.534) | 0.751 | 0.907 (0.875 to 0.936) |
+| visible | replay 9B | 0.821 (0.808 to 0.835) | 0.943 (0.923 to 0.962) | 0.488 (0.450 to 0.525) | 0.751 | 0.896 (0.864 to 0.927) |
+
+Covered, the replay 9B is 0.007 below the first on the mean (-0.018 to 0.004), inside the 1 point allowed. Event and
+actor did not move. Result fell 0.016 (-0.038 to 0.005) and recall on makes fell 0.041 (-0.078 to -0.003), the one
+change whose interval excludes zero. Blocks are still 0 of 35, steals 29 of 74 and turnovers 46 of 127.
+
+Cost: $0.33 for the answers (one 16-second failed start included), $20.35 for 244 minutes of training, $1.15 for dev
+scoring and $0.43 for the guard, $22.26 of the $30 allowed. One seed each, so the two adapters differ by less than a
+second seed might.
+
 ## Running it: one set of steps, any host
 
 `hoops/job.py` holds the steps (`build`, `resume-check`, `train`, `score`), each one command in a container. They keep what
