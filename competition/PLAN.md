@@ -230,6 +230,51 @@ Hugging Face credit: $63.80 of $150 spent in all, with image builds, the resume 
 The adapters are private in the `airowe/halo-hoops` bucket under `checkpoints/<run>/checkpoint-1527`, the scores and every
 answer under `results/`.
 
+## Checks on the trained 9B (Dec 4)
+
+**Where the actor answers go wrong** (685 dev rows, 9B `late12`, graphic covered; visible is the same within 6 rows):
+
+| Answer | Rows | Share |
+|---|---|---|
+| Right | 345 | 0.504 |
+| Right colour, a teammate's number (one who shoots in this game) | 158 | 0.231 |
+| Right colour, a number no shooter on that team wears | 112 | 0.164 |
+| Right number, wrong colour | 27 | 0.039 |
+| Wrong colour and number | 43 | 0.063 |
+
+- **Frames against size.** The share with the right colour and a wrong number is 0.486 for the 4B at 8 frames, 0.425 at 12
+  and 0.406 at 15; the 9B at 12 is 0.394. More frames help a little and the larger model a little.
+- **By question.** Free throws 0.662 right (157 rows), 3-point shots 0.517, 2-point shots 0.495, turnovers 0.444, fouls
+  0.327, rebounds 0.200 (10 rows). Free throws are the ones with a close-up.
+- **Checked against the frames.** 16 clips drawn with seed 0 from the 9B's answers: 6 teammate's number, 5 nobody's
+  number, 2 colour only, 1 both, 2 right. All 12 frames were read at 672x384 for 11 of them and 6 frames for 5. In
+  all 10 wrong-number clips the shooter's number cannot be read at the shot: the player is side-on, far from the camera or
+  in a crowd under the basket. The model names a teammate whose number is plain. The right number shows in another frame
+  in 2 of the 10, and half of it in a third. Both right answers have a close-up or the shooter's back to a near camera.
+- **Size is not the whole cause.** Four of those clips were cut again at BARD's 1280x720. The shooter's number is still
+  hidden in the shot frame in all four, while every other player's is sharp. A right answer needs the shooter followed to
+  a frame where the number shows. A larger frame would make more of those frames readable; that is not tested.
+- **One dev game's colour label disagrees with a training game's.** BARD labels Washington gray in
+  `bos-vs-was-0022401217` (59 actor rows) and white in the training game `was-vs-mil-0022400382`. It is the same jersey:
+  white with navy trim, seen in two close-ups. The 9B answers white on 56 of the 59. Counting white as right there, actor
+  is 0.540 (0.501 to 0.578) for the 9B and 0.520 for the 4B at 12 frames, the rule still picks `late12` (gain 0.028,
+  0.015 to 0.042), and the 9B's lead over the 4B is 0.013 (-0.001 to 0.028). The label is unchanged in the rows; every
+  table above uses BARD's label.
+
+**General-skills guard** (`python -m hoops.job guard`, base and adapter in one job on an H200 in the vLLM image, 5.4
+minutes, $0.50). The change is paired by item, with a 95% interval from 2,000 resamples of the items.
+
+| | Base 9B | 9B `late12` adapter | Change |
+|---|---|---|---|
+| MMLU-Pro (500) | 0.520 | 0.484 | -0.036 (-0.070 to -0.002) |
+| MMStar (500) | 0.672 | 0.692 | +0.020 (-0.018 to +0.058) |
+| IFEval strict (541) | 0.828 | 0.845 | +0.017 (-0.011 to +0.044) |
+| IFEval loose (541) | 0.874 | 0.872 | -0.002 (-0.028 to +0.022) |
+
+MMLU-Pro falls more than 2 points; nothing else falls. The base scored 0.520, 0.668, 0.834 and 0.876 on the H100 on Dec 2,
+at most 3 items apart, so the GPU does not explain a fall of 18 items. The plan's answer to a fall of this size is replay
+rows: general questions answered by the base model, mixed into training. It is not built or tested.
+
 ## Running it: one set of steps, any host
 
 `hoops/job.py` holds the steps (`build`, `resume-check`, `train`, `score`), each one command in a container. They keep what
