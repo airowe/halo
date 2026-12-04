@@ -107,15 +107,15 @@ optimization:
 # 5. Post-training tracks                                                                         (ft-* only)
 # ------------------------------------------------------------------------------------------------------------
 finetune:
-  checkpoint: ""        # HuggingFace repo with your checkpoint or adapter. Private while you work;
+  checkpoint: "https://huggingface.co/airowe/qwen3.5-9b-bard-lora"        # HuggingFace repo with your checkpoint or adapter. Private while you work;
                         # make it public for your final submission.
   recipe: "examples/sft/qwen3_5/qwen3.5-bard-lora.yaml"            # path of the Halo config you trained with
   command: "python3 -m hoops.job train --model Qwen/Qwen3.5-9B --layout late12 --run 9b-late12-replay --replay"           # the training command you ran. Its seed goes in result.seed.
-  dataset: ""           # where your FULL training dataset is, on HuggingFace
+  dataset: "https://huggingface.co/datasets/airowe/bard-clip-questions"           # where your FULL training dataset is, on HuggingFace
   dataset_code: "hoops/"      # path of the code that generated it
   generated_with: ["vLLM, self-hosted: Qwen/Qwen3.5-9B"]    # models that generated the data, each as "<service>: <model>"
   eval_command: "python3 -m hoops.judge --model Qwen/Qwen3.5-9B"      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
-  eval_data: ""         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
+  eval_data: "https://huggingface.co/datasets/airowe/bard-clip-questions"         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
   post: ""              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
                         # about what you fine-tuned with Halo, with a link to your writeup
 
@@ -162,7 +162,7 @@ writeup: ""         # address of your writeup on your HuggingFace Space or on Lo
                     # a "Platforms used" section.
 artifacts: []       # paths with logs, traces or profiles
 agents: [{name: "Claude Code", model: "claude-opus-5-5"}, {name: "Claude Code", model: "claude-fable-5-2"}]  # coding agents used: - {name: "Claude Code", model: "..."}
-notes: "Not final. Still to come: the public checkpoint and dataset, the reproduce command and the writeup. The eval command runs in the public halo:vllm-0.32.0-1.3.0 image on one GPU, the image every score here was measured in: it downloads the 9 held-out games from public BARD, cuts the frames with the image's ffmpeg and prints event, result, actor and their mean. As written it scores the base model; add --adapter with the adapter's folder or Hub repository to score the submission, and --seed N for another seed. It takes about 12 minutes on an H200, 4 of them the frame build, and needs no token. Run from a clean folder with no token, it gave 0.5318 for the base and 0.7046 for the adapter at seed 0. The training rows are BARD labels plus the base model's own answers to questions from ARC, CommonsenseQA, MedMCQA and Dolly; none of those questions repeats an MMLU-Pro, MMStar or IFEval question."           # free form: anything else the judges should know
+notes: "Not final. The checkpoint and the dataset are still private. Still to come: the reproduce command and the writeup. The dataset names BARD clips and frame indices and holds no frames; its test split is the eval data. The eval command runs in the public halo:vllm-0.32.0-1.3.0 image on one GPU, the image every score here was measured in: it downloads the 9 held-out games from public BARD, cuts the frames with the image's ffmpeg and prints event, result, actor and their mean. As written it scores the base model; add --adapter with the adapter's folder or Hub repository to score the submission, and --seed N for another seed. It takes about 12 minutes on an H200, 4 of them the frame build, and needs no token. Run from a clean folder with no token, it gave 0.5318 for the base and 0.7046 for the adapter at seed 0. The training rows are BARD labels plus the base model's own answers to questions from ARC, CommonsenseQA, MedMCQA and Dolly; none of those questions repeats an MMLU-Pro, MMStar or IFEval question."           # free form: anything else the judges should know
 limitations: "It finds 1 of 74 blocks, 76 of 146 steals and 103 of 254 turnovers on the held-out games. It leans on the score graphic to tell a make from a miss: recall on made shots is 0.644 with the graphic covered and 0.895 with it visible. Actor is right about half the time. MMLU-Pro is 2 points below the base (0.500 against 0.520 on 500 questions). One training seed."     # free form: where it does not help, what it costs, what you did not test
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
