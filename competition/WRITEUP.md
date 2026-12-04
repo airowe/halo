@@ -1,6 +1,7 @@
 # Teaching Qwen3.5-9B to read basketball broadcasts
 
-<!-- DRAFT, Dec 4. Every "[OPEN: ...]" needs a result or a decision before this is published. -->
+<!-- DRAFT, Dec 4. Every "[OPEN: ...]" needs a result or a decision before this is published.
+     The model and dataset repositories are still private: make both public first. -->
 
 Team lead: @airowe
 
@@ -189,7 +190,9 @@ of the 40, but gets 40 more contested shots wrong. Balanced accuracy rises 12.3 
 
 ## Reproduce it
 
-Code: [OPEN: public fork, branch and commit]. Model: [OPEN: HuggingFace address]. Dataset: [OPEN: HuggingFace address].
+Code: [OPEN: public fork, branch and commit].
+Model: [airowe/qwen3.5-9b-bard-lora](https://huggingface.co/airowe/qwen3.5-9b-bard-lora), Apache 2.0.
+Dataset: [airowe/bard-clip-questions](https://huggingface.co/datasets/airowe/bard-clip-questions), CC BY-SA 4.0.
 
 **Score a model.** One command downloads the 9 held-out games from BARD, cuts the frames, asks all 4,730 questions and prints
 the three scores and their mean. Run it from the repository root in the public `halo:vllm-0.32.0-1.3.0` image on one GPU. It
@@ -199,7 +202,7 @@ needs no token and installs nothing.
 # base model
 python3 -m hoops.judge --model Qwen/Qwen3.5-9B
 # final model
-python3 -m hoops.judge --model Qwen/Qwen3.5-9B --adapter [OPEN: HuggingFace address]
+python3 -m hoops.judge --model Qwen/Qwen3.5-9B --adapter airowe/qwen3.5-9b-bard-lora
 ```
 
 It covers the score graphic unless you add `--visible`. `--seed N` sets the seed. On an H200, cutting the frames took 4 minutes,
@@ -246,15 +249,15 @@ I worked with Claude Code (Claude Opus 5.5), which wrote most of the code and ra
 
 | Material | Version | Licence | Used for |
 |---|---|---|---|
-| [Qwen3.5-9B](https://huggingface.co/Qwen/Qwen3.5-9B) | [OPEN: revision] | Apache 2.0 | The model I trained |
-| [Qwen3.5-4B](https://huggingface.co/Qwen/Qwen3.5-4B) | [OPEN: revision] | Apache 2.0 | Choosing the frame layout |
+| [Qwen3.5-9B](https://huggingface.co/Qwen/Qwen3.5-9B) | `c2022362` | Apache 2.0 | The model I trained |
+| [Qwen3.5-4B](https://huggingface.co/Qwen/Qwen3.5-4B) | `851bf6e8` | Apache 2.0 | Choosing the frame layout |
 | [BARD](https://huggingface.co/datasets/GabrieleGiudici/BARD) | `d98a075d` | CC BY 4.0 | Clips and labels |
 | [ARC-Challenge](https://huggingface.co/datasets/allenai/ai2_arc) | `210d026f` | CC BY-SA 4.0 | General questions |
 | [CommonsenseQA](https://huggingface.co/datasets/tau/commonsense_qa) | `94630fe3` | MIT | General questions |
 | [MedMCQA](https://huggingface.co/datasets/openlifescienceai/medmcqa) | `91c6572c` | Apache 2.0 | General questions |
 | [Dolly 15k](https://huggingface.co/datasets/databricks/databricks-dolly-15k) | `bdd27f4d` | CC BY-SA 3.0 | General questions |
 | [MMLU-Pro](https://huggingface.co/datasets/TIGER-Lab/MMLU-Pro) | `b189ec76` | MIT | General-skills comparison only |
-| [MMStar](https://huggingface.co/datasets/Lin-Chen/MMStar) | `bc98d668` | [OPEN: none listed on its page data] | General-skills comparison only |
+| [MMStar](https://huggingface.co/datasets/Lin-Chen/MMStar) | `bc98d668` | None stated on its HuggingFace or GitHub page | General-skills comparison only |
 | [IFEval](https://huggingface.co/datasets/google/IFEval) | `966cd895` | Apache 2.0 | General-skills comparison only |
-| NVIDIA's basketball playbook | [OPEN: link and version] | [OPEN: confirm] | The choice of the 9 eval games |
+| [NVIDIA's basketball playbook](https://github.com/NVIDIA/sports-intelligence-playbooks/blob/79423fec927e7e1f58ef55fcbea4ed6710199533/avlm/data_prep_example/basketball/generate_categorical_mcq_qa.py) | `79423fec` | Apache 2.0 | The choice of the 9 eval games |
 | [Halo](https://github.com/whitecircle/halo) | 1.3.0, `competition` at `db5cca3f` | Halo License | Training |
