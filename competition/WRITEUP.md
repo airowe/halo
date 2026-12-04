@@ -148,6 +148,25 @@ the limit I had set, with a 95% interval from a 4.4-point drop to a 0.4-point ga
 run, but I can't say it is gone. The other three scores are above the base, and the covered dev mean of 0.709 cleared 0.706.
 I chose this run as the final model before scoring the held-out games.
 
+### Two questions it never trained on
+
+I hand-labelled 200 shots from the held-out games: catch-and-shoot or off the dribble, and contested or open. Two clips had no
+shot, which leaves 198. I fixed the wording and frames before scoring, and scored each model once with the graphic covered.
+Balanced accuracy averages the two answers' accuracies, so always giving the same answer scores 0.5.
+
+| 198 shots | Accuracy | Balanced accuracy | Always giving the commoner answer (accuracy) |
+|---|---|---|---|
+| Catch or dribble, base 9B | 0.535 | 0.570 | 0.566 |
+| Catch or dribble, final 9B | 0.687 | 0.683 | 0.566 |
+| Contested or open, base 9B | 0.788 | 0.494 | 0.798 |
+| Contested or open, final 9B | 0.687 | 0.617 | 0.798 |
+
+Catch or dribble improved by 15.2 points of accuracy (95% interval 6.6 to 24.2), with no training on it.
+
+Contested or open is mixed. The base calls 196 of 198 shots contested and finds none of the 40 open ones. The final model finds 20
+of the 40, but gets 40 more contested shots wrong. Balanced accuracy rises 12.3 points (3.9 to 21.2) and plain accuracy falls
+10.1 (2.5 to 17.7), to below always answering "contested".
+
 ## What does not work
 
 - **Seeing the ball go in.** With the graphic covered, the final 9B misses 36% of made shots in the held-out games. A
@@ -164,7 +183,7 @@ I chose this run as the final model before scoring the held-out games.
 - **Catch or dribble, contested or open.** I wanted to train these too, but BARD has no labels for them. I hand-labelled 50
   training clips and tested open-weight models as labellers. None passed both questions. The one pass, 45 of 50 on catch or
   dribble, was matched by a rule that only used the time from first touch to release. I did not train on any of those labels.
-  [OPEN: scores on my 200 hand-labelled eval shots.]
+  Neither answer is reliable yet: on my 200 hand-labelled shots, the final 9B is right on 69% of each question.
 - **One training seed.** Each model was trained once. The intervals cover which clips were drawn, not how much training varies.
 - **One league.** Every clip is from an NBA broadcast in 2024-25. I have not tested college, high school or phone video.
 
@@ -172,8 +191,23 @@ I chose this run as the final model before scoring the held-out games.
 
 Code: [OPEN: public fork, branch and commit]. Model: [OPEN: HuggingFace address]. Dataset: [OPEN: HuggingFace address].
 
-The dataset names each BARD clip and the frames to cut from it. It does not include the frames. The build step downloads
-BARD and cuts them.
+**Score a model.** One command downloads the 9 held-out games from BARD, cuts the frames, asks all 4,730 questions and prints
+the three scores and their mean. Run it from the repository root in the public `halo:vllm-0.32.0-1.3.0` image on one GPU. It
+needs no token and installs nothing.
+
+```bash
+# base model
+python3 -m hoops.judge --model Qwen/Qwen3.5-9B
+# final model
+python3 -m hoops.judge --model Qwen/Qwen3.5-9B --adapter [OPEN: HuggingFace address]
+```
+
+It covers the score graphic unless you add `--visible`. `--seed N` sets the seed. On an H200, cutting the frames took 4 minutes,
+once, and each scoring took 8. From an empty folder with no token, at seed 0, it gave a mean of 0.5318 for the base and 0.7046
+for the final model, read from a local copy of the adapter. The held-out table has 0.532 and 0.705.
+
+**Train it again.** The dataset names each BARD clip and the frames to cut from it. It does not include the frames. The build
+step downloads BARD and cuts them.
 
 Each command prints the HuggingFace Jobs commands that run the step:
 
@@ -192,13 +226,13 @@ Leave out `--run` in a `score` step to score the base model.
 
 The first 9B run took 3 h 55 min on one H200 and cost $19.65. The final run took 4 h 4 min and cost $20.35, plus $0.33 to
 generate the general answers. Scoring the final model took 14 minutes on the dev games and about an hour on the held-out
-games at three seeds. [OPEN: the single command that scores a model on the public eval data.]
+games at three seeds, with the graphic visible and covered.
 
 ## Platforms used
 
 | Platform | What ran there | How much |
 |---|---|---|
-| HuggingFace Jobs and storage | Frame building, all the finished training runs, their scoring, the general-skills comparison | $87.97 of credit before the held-out scoring, which added about $9 [OPEN: final total] |
+| HuggingFace Jobs and storage | Frame building, all the finished training runs, their scoring, the general-skills comparison | $99.86 of credit so far [OPEN: final total] |
 | Modal | Early smoke tests, the first scores of untrained models, and a 9B run I stopped at step 709 of 1,527 | $43.99 |
 | Baseten | Open-weight models tested as labellers for catch/dribble and contested/open | About $4 at list price [OPEN: confirm] |
 | Nebius Token Factory | One more labeller, Inkling 2 Small | $0.60 at list price |
