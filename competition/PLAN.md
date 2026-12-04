@@ -275,6 +275,44 @@ MMLU-Pro falls more than 2 points; nothing else falls. The base scored 0.520, 0.
 at most 3 items apart, so the GPU does not explain a fall of 18 items. The plan's answer to a fall of this size is replay
 rows: general questions answered by the base model, mixed into training. The next section is that run.
 
+## The untrained 9B on the dev games (Dec 4)
+
+The base Qwen3.5-9B answered the same 2,564 dev rows as the trained 9B: `late12` frames, the same wording, forced answer
+format and seed, no adapter. No answer failed to parse. The job ran 10 minutes and cost $0.84.
+
+| Graphic | Model | event | result | actor | mean | makes |
+|---|---|---|---|---|---|---|
+| covered | base | 0.601 (0.586 to 0.617) | 0.669 (0.642 to 0.691) | 0.307 (0.273 to 0.343) | 0.526 | 0.110 (0.080 to 0.143) |
+| covered | trained | 0.794 (0.779 to 0.808) | 0.850 (0.823 to 0.875) | 0.504 (0.465 to 0.542) | 0.716 | 0.640 (0.590 to 0.690) |
+| visible | base | 0.622 (0.606 to 0.638) | 0.790 (0.769 to 0.811) | 0.291 (0.257 to 0.324) | 0.567 | 0.401 (0.351 to 0.451) |
+| visible | trained | 0.811 (0.797 to 0.824) | 0.946 (0.926 to 0.965) | 0.496 (0.459 to 0.534) | 0.751 | 0.907 (0.875 to 0.936) |
+
+**Gain of the trained 9B over the base, paired by clip** (2,000 resamples of the clips, both models on one draw):
+
+| Graphic | event | result | actor | mean | makes |
+|---|---|---|---|---|---|
+| covered | 0.193 (0.174 to 0.211) | 0.181 (0.146 to 0.215) | 0.197 (0.165 to 0.232) | 0.190 (0.173 to 0.208) | 0.530 (0.478 to 0.582) |
+| visible | 0.189 (0.169 to 0.209) | 0.156 (0.128 to 0.183) | 0.206 (0.173 to 0.241) | 0.183 (0.167 to 0.200) | 0.505 (0.452 to 0.557) |
+
+**Each event action, found of total** (the clip holds the action and the answer lists it; 1,179 event questions). The
+second number in a cell is how often the model gave that letter at all.
+
+| Action | base, covered | trained, covered | base, visible | trained, visible |
+|---|---|---|---|---|
+| 2-point shot | 82 of 463 (102) | 359 of 463 (406) | 133 of 463 (162) | 396 of 463 (433) |
+| 3-point shot | 345 of 362 (875) | 324 of 362 (387) | 338 of 362 (816) | 327 of 362 (365) |
+| free throw | 152 of 190 (205) | 186 of 190 (191) | 139 of 190 (189) | 186 of 190 (194) |
+| rebound | 56 of 378 (123) | 316 of 378 (469) | 137 of 378 (339) | 322 of 378 (408) |
+| foul | 50 of 180 (71) | 144 of 180 (175) | 50 of 180 (74) | 166 of 180 (215) |
+| turnover | 1 of 127 (2) | 53 of 127 (84) | 4 of 127 (9) | 44 of 127 (68) |
+| steal | 27 of 74 (140) | 31 of 74 (58) | 39 of 74 (217) | 31 of 74 (55) |
+| block | 17 of 35 (776) | 0 of 35 (1) | 12 of 35 (499) | 0 of 35 (1) |
+
+**The trained 9B never finds a block.** It gave the block letter once in 1,179 answers and found 0 of 35. It finds 31 of
+74 steals and 53 of 127 turnovers with the graphic covered. The base finds 17 blocks only because it answers "block" on
+776 clips and "3-point shot" on 875, so those counts are guesses. Training fixed the over-answering and left the three
+rare defensive actions as the weak part of the event score.
+
 ## Replay run (Dec 4): what it is and the rule it must pass
 
 One more 9B epoch with the same 12-frame rows and settings, changed in one way: the base 9B's own answers to general text
