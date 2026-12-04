@@ -373,6 +373,34 @@ second seed might.
 **Adam chose the replay 9B (Dec 4)** as the adapter to submit: `checkpoints/9b-late12-replay/checkpoint-1670`. The first
 9B stays in the bucket as the comparison.
 
+## The 9 held-out games (Dec 4): base against the replay 9B, three seeds
+
+Adam approved this look at the eval games. The frames were built for the current questions first (7 minutes on a CPU
+machine), then the base 9B and the replay 9B each answered the 4,730 questions on 2,203 clips at seeds 0, 1 and 2, graphic
+visible and covered (`score --split eval --seeds 0 1 2`). No answer failed to parse.
+
+Mean of the three seeds, with seed 0's 95% interval from resampling clips:
+
+| Graphic | Model | event | result | actor | mean | makes |
+|---|---|---|---|---|---|---|
+| covered | base | 0.621 (0.610 to 0.632) | 0.700 (0.681 to 0.717) | 0.275 (0.251 to 0.300) | 0.532 | 0.173 (0.144 to 0.202) |
+| covered | replay 9B | 0.804 (0.793 to 0.814) | 0.846 (0.827 to 0.868) | 0.464 (0.438 to 0.493) | 0.705 | 0.644 (0.607 to 0.684) |
+| visible | base | 0.631 (0.620 to 0.641) | 0.759 (0.745 to 0.772) | 0.289 (0.265 to 0.315) | 0.560 | 0.290 (0.254 to 0.326) |
+| visible | replay 9B | 0.833 (0.823 to 0.843) | 0.924 (0.905 to 0.944) | 0.493 (0.466 to 0.519) | 0.750 | 0.895 (0.871 to 0.918) |
+
+**Paired gain at seed 0** (2,000 resamples of the clips): covered 0.173 on the mean (0.161 to 0.186), with event 0.183,
+result 0.149, actor 0.189 and makes 0.472 (0.431 to 0.514); visible 0.190 on the mean (0.179 to 0.203).
+
+**The seeds barely matter.** Decoding is greedy. The base gave the same 4,730 answers at all three seeds. The adapter
+changed 38 to 43 answers between seeds, and its covered mean was 0.7052, 0.7043 and 0.7041. The seeds measure the engine's
+noise, not training: there is still one training seed.
+
+**The held-out games agree with dev.** The replay 9B scores 0.705 covered here and 0.709 on dev. Found of total, covered,
+seed 0: blocks 1 of 74, steals 76 of 146, turnovers 103 of 254. It gave the block letter once in 2,194 event answers.
+The base answered "block" 1,381 times.
+
+Cost: $9.03 by job time (frame build about $0.21, seed 0 $3.00, seeds 1 and 2 $5.82); the balance fell $9.39, to $52.64.
+
 ## Running it: one set of steps, any host
 
 `hoops/job.py` holds the steps (`build`, `resume-check`, `train`, `score`), each one command in a container. They keep what
@@ -624,4 +652,4 @@ The three eval teams hold 193 of the 1,312 eval actor rows. The last two rows ar
 - What to train next: the 9B and the 4B both lean on the score graphic for makes, and actor is right half the time. A second 9B seed or any further run needs a new yes.
 - `submission.yaml` holds the replay 9B's dev numbers. Still empty: `run.command` and `run.minutes`, `finetune.checkpoint`,
   `dataset`, `eval_command`, `eval_data` and `post`, `builds_on`, `trajectories`, `artifacts`, `writeup`, the fork's branch
-  in `SUBMISSION.md`. `result` needs the 9 held-out games at 3 seeds before it is final.
+  in `SUBMISSION.md`. `result` now holds the 9 held-out games at 3 scoring seeds.

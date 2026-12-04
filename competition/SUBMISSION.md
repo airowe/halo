@@ -23,15 +23,15 @@ late in the clip, where the shot usually is. The base model's own answers to 2,2
 
 ## Result
 
-Not final: these are the 5 BARD dev games (2,564 questions on 1,183 clips). The 9 held-out games are not scored yet.
+On the 9 held-out BARD games (4,730 questions on 2,203 clips), the mean of the three scores goes from 0.5318 for the base
+model to 0.7045 for the adapter, as a fraction correct. Conditions: 12 frames a clip, score graphic covered, greedy decoding,
+thinking off, answer format forced, vLLM on one H200, each side scored at seeds 0, 1 and 2 and averaged. The base gave
+identical answers at every seed; the adapter scored 0.7052, 0.7043 and 0.7041.
 
-The mean of the three scores goes from 0.5255 for the base model to 0.7091 for the adapter, as a fraction correct. Conditions:
-12 frames a clip, score graphic covered, greedy decoding, thinking off, answer format forced, seed 0, one run a side, vLLM
-on one H200.
-
-- Event, balanced accuracy over 8 actions (1,179 questions): 0.6008 to 0.7909.
-- Shot result, mean accuracy over makes and two kinds of miss (700 questions): 0.6692 to 0.8342.
-- Actor, exact match on jersey number and colour (685 questions): 0.3066 to 0.5022.
+- Event, balanced accuracy over 8 actions (2,194 questions): 0.6208 to 0.8038.
+- Shot result, mean accuracy over makes and two kinds of miss (1,227 questions): 0.6997 to 0.8459.
+- Actor, exact match on jersey number and colour (1,309 questions): 0.275 to 0.464.
+- Mean of the three with the score graphic visible: 0.5595 to 0.7502.
 
 ## How to reproduce
 
@@ -59,11 +59,11 @@ python3 -m hoops.job train --model Qwen/Qwen3.5-9B --layout late12 --run 9b-late
 
 <!-- Where it does not help, what it costs, what you did not test. -->
 
-- It finds 0 of 35 blocks, 29 of 74 steals and 46 of 127 turnovers on the dev games.
-- It leans on the score graphic to tell a make from a miss: recall on made shots is 0.599 with the graphic covered.
+- It finds 1 of 74 blocks, 76 of 146 steals and 103 of 254 turnovers on the held-out games.
+- It leans on the score graphic to tell a make from a miss: recall on made shots is 0.644 with the graphic covered and 0.895 with it visible.
 - Actor is right about half the time.
 - MMLU-Pro is 2 points below the base, 0.500 against 0.520 on 500 questions.
-- One training seed, and one scoring run a side.
+- One training seed.
 - On an H100 and a B200 we ran only a 20-step check, not a full training run.
 
 ## Acknowledgment
