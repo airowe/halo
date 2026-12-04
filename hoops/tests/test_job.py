@@ -177,6 +177,31 @@ def test_scoring_reads_the_adapter_from_the_last_checkpoint(tmp_path, monkeypatc
     }
 
 
+def test_scoring_the_base_model_at_several_seeds_stores_one_report_a_seed(tmp_path, monkeypatch):
+    monkeypatch.setattr(job, "WORK", tmp_path / "work")
+    monkeypatch.setattr(job, "STORE", tmp_path / "store")
+    monkeypatch.setattr(job, "unpack", lambda archive, bard: None)
+    seeds = []
+
+    def evaluate(command, log, env):
+        options = dict(zip(command, command[1:], strict=False))
+        assert "--adapter" not in options
+        out = Path(options["--out"])
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text("{}")
+        out.with_suffix(".outputs.jsonl").write_text("")
+        seeds.append(options["--seed"])
+
+    monkeypatch.setattr(job, "_run", evaluate)
+    job.score("org/base", "late12", None, "eval", seeds=(0, 2))
+    assert seeds == ["0", "0", "2", "2"]
+    assert {path.name for path in (tmp_path / "store" / "results").iterdir()} == {
+        f"base-late12-eval{seed}{end}"
+        for seed in ("", "-seed2")
+        for end in (".json", ".outputs.jsonl", "-masked.json", "-masked.outputs.jsonl")
+    }
+
+
 def test_the_guard_reads_the_adapter_from_the_last_checkpoint_and_stores_its_report(tmp_path, monkeypatch):
     monkeypatch.setattr(job, "WORK", tmp_path / "work")
     monkeypatch.setattr(job, "STORE", tmp_path / "store")

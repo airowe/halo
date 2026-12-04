@@ -23,6 +23,7 @@ import sys
 import tarfile
 import time
 from concurrent.futures import ProcessPoolExecutor
+from itertools import product
 from pathlib import Path
 from typing import get_args
 
@@ -254,19 +255,23 @@ def _adapter(run: str) -> Path:
     return adapter
 
 
-def score(model: str, layout: str, run: str | None, split: str, limit: int | None = None) -> None:
-    """Score a run, or the base model, twice: on the frames as they are, and with the score graphic covered."""
+def score(
+    model: str, layout: str, run: str | None, split: str, limit: int | None = None, seeds: tuple[int, ...] = (0,)
+) -> None:
+    """Score a run, or the base model, twice a seed: on the frames as they are, and with the score graphic covered.
+    Seed 0's reports carry no seed in their name."""
     unpack(STORE / "bard" / split, BARD)
     env = {"HF_HOME": str(WORK / "hf")}
-    name = f"{run or Path(model).name}-{layout}-{split}" + (f"-first{limit}" if limit else "")
+    base = f"{run or Path(model).name}-{layout}-{split}" + (f"-first{limit}" if limit else "")
     command = _module("hoops.eval", "--model", model, "--rows", BARD / "rows" / layout / f"{split}.jsonl")
     if limit:
         command += ["--limit", str(limit)]
     if run:
         command += ["--adapter", str(_adapter(run))]
-    for suffix, extra in (("", []), ("-masked", ["--mask-score"])):
-        out = WORK / "results" / f"{name}{suffix}.json"
-        _run([*command, "--out", str(out), *extra], Path("score", f"{name}{suffix}.log"), env)
+    for seed, (suffix, extra) in product(seeds, (("", []), ("-masked", ["--mask-score"]))):
+        name = base + (f"-seed{seed}" if seed else "") + suffix
+        out = WORK / "results" / f"{name}.json"
+        _run([*command, "--seed", str(seed), "--out", str(out), *extra], Path("score", f"{name}.log"), env)
         (STORE / "results").mkdir(parents=True, exist_ok=True)
         for path in (out, out.with_suffix(".outputs.jsonl")):
             shutil.copyfile(path, STORE / "results" / path.name)
@@ -314,6 +319,7 @@ def parser() -> argparse.ArgumentParser:
     step.add_argument("--run", help="the run whose adapter to score; the base model without it")
     step.add_argument("--split", choices=("dev", "eval"), required=True)
     step.add_argument("--limit", type=int, help="only the first N rows, to try the path")
+    step.add_argument("--seeds", type=int, nargs="+", default=[0], help="one pair of reports a seed")
     step = steps.add_parser("guard")
     step.add_argument("--model", required=True)
     step.add_argument("--run", required=True)
