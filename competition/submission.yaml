@@ -154,7 +154,12 @@ final_review: false
 #      https://huggingface.co/ address here. An archive under 10 MB can be committed instead: list its path,
 #      for example trajectories.tar.gz.
 trajectories: []
-builds_on: []       # anyone else's published work you reused. You only get credit for what you add on top.
+builds_on:          # anyone else's published work you reused. You only get credit for what you add on top.
+  - "BARD dataset, clips and labels (CC BY 4.0): https://huggingface.co/datasets/GabrieleGiudici/BARD"
+  - "Qwen3.5-9B, the base model: https://huggingface.co/Qwen/Qwen3.5-9B"
+  - "Questions for the general-text replay rows: allenai/ai2_arc, tau/commonsense_qa, openlifescienceai/medmcqa, databricks/databricks-dolly-15k"
+  - "General-skills check, scoring only: TIGER-Lab/MMLU-Pro, Lin-Chen/MMStar, google/IFEval"
+  - "Halo, the training toolkit: https://github.com/whitecircle/halo"
 writeup: ""         # address of your writeup on your HuggingFace Space or on Lovable, open to anyone
                     # without signing in. Required with final_review: true. Keep it online until results
                     # are out. Cover: what you did and why, method, results, how to
