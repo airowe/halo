@@ -96,5 +96,5 @@ def test_the_replay_answers_come_from_vllm_on_a_gpu_once_it_can_read_parquet():
 
 
 def test_a_given_timeout_replaces_the_steps_own():
-    command = launch.hf_command(CODE, "me/hoops", "train", TRAIN, timeout="6h30m")
-    assert command[command.index("--timeout") + 1] == "6h30m"
+    command = launch.hf_command(CODE, "me/hoops", "train", TRAIN, timeout="390m")
+    assert command[command.index("--timeout") + 1] == "390m"

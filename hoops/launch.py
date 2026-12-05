@@ -112,7 +112,7 @@ def main() -> None:
     hosts = parser.add_subparsers(dest="host", required=True)
     hf = hosts.add_parser("hf")
     hf.add_argument("--bucket", required=True, help="a private storage bucket, NAMESPACE/NAME")
-    hf.add_argument("--timeout", help="stop the job after this long, such as 6h30m, instead of the step's own limit")
+    hf.add_argument("--timeout", help="stop the job after this long, such as 390m (one unit), instead of the step's own limit")
     docker = hosts.add_parser("docker")
     docker.add_argument("--gpu", choices=list(HALO_IMAGES), required=True)
     docker.add_argument("--store", type=Path, required=True, help="a folder that outlives the machine's jobs")
