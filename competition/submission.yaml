@@ -157,6 +157,8 @@ trajectories: []
 builds_on:          # anyone else's published work you reused. You only get credit for what you add on top.
   - "BARD dataset, clips and labels (CC BY 4.0): https://huggingface.co/datasets/GabrieleGiudici/BARD"
   - "Qwen3.5-9B, the base model: https://huggingface.co/Qwen/Qwen3.5-9B"
+  - "Qwen3.5-4B, used to choose the frame layout: https://huggingface.co/Qwen/Qwen3.5-4B"
+  - "NVIDIA's basketball playbook, the choice of the 9 eval games: https://github.com/NVIDIA/sports-intelligence-playbooks/blob/79423fec927e7e1f58ef55fcbea4ed6710199533/avlm/data_prep_example/basketball/generate_categorical_mcq_qa.py"
   - "Questions for the general-text replay rows: allenai/ai2_arc, tau/commonsense_qa, openlifescienceai/medmcqa, databricks/databricks-dolly-15k"
   - "General-skills check, scoring only: TIGER-Lab/MMLU-Pro, Lin-Chen/MMStar, google/IFEval"
   - "Halo, the training toolkit: https://github.com/whitecircle/halo"
