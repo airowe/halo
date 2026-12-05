@@ -23,7 +23,7 @@ from hoops.choose_layout import headline
 logger = logging.getLogger(__name__)
 
 # The layout the submitted adapter was trained on.
-LAYOUT = "late12"
+LAYOUT = "late15"
 SPLIT = "eval"
 # Half of a clip's time is its download, so two workers a processor.
 MAX_WORKERS = 32
