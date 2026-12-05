@@ -254,7 +254,8 @@ need converting to my three questions. A comparison on the same 9 games is the o
 
 ## Reproduce it
 
-Code: [OPEN: public fork, branch and commit].
+Code: [airowe/halo](https://github.com/airowe/halo/tree/work), branch `work`, commit
+[`ab4f84c7`](https://github.com/airowe/halo/tree/ab4f84c7688d06d0b465f7ada9d27388ffdcf9cd). The task's code is in `hoops/`.
 Model: [airowe/qwen3.5-9b-bard-lora](https://huggingface.co/airowe/qwen3.5-9b-bard-lora), Apache 2.0.
 Dataset: [airowe/bard-clip-questions](https://huggingface.co/datasets/airowe/bard-clip-questions), CC BY-SA 4.0.
 
@@ -300,7 +301,7 @@ general-skills check cost $1.83, the held-out games at three seeds $7.34, and th
 
 | Platform | What ran there | How much |
 |---|---|---|
-| HuggingFace Jobs and storage | Frame building, all the finished training runs, their scoring, the general-skills comparison | $99.86 of credit so far [OPEN: final total] |
+| HuggingFace Jobs and storage | Frame building, all the finished training runs, their scoring, the general-skills comparison | $139.44 of the $150 hackathon credit |
 | Modal | Early smoke tests, the first scores of untrained models, and a 9B run I stopped at step 709 of 1,527 | $43.99 |
 | Baseten | Open-weight models tested as labellers for catch/dribble and contested/open | About $4 at list price |
 | Nebius Token Factory | One more labeller, Inkling 2 Small | $0.60 at list price |
