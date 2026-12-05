@@ -551,6 +551,51 @@ both sets of numbers go to Adam, who decides which adapter is submitted. The hel
 rule's outcome is written down. Whatever the outcome, the report gives blocks, steals, turnovers and makes found, and
 how often each letter and "made" are given.
 
+### Dev result (Dec 5): the rule passes on all three lines
+
+Written before any held-out answer of the new adapter was read. The run trained 1,936 steps in 5 h 5 min at 9.4
+seconds a step, with no row dropped and no step skipped. The replay 9B's numbers are its stored `late12` answers; the
+new adapter saw `late15` frames. Intervals are 95%, paired by clip, 2,000 resamples.
+
+| The 5 dev games, graphic covered | replay 9B | `9b-late15-rare-replay` | gain |
+|---|---|---|---|
+| event, balanced accuracy | 0.791 | 0.825 | +0.034 (+0.016 to +0.052) |
+| result, stratified accuracy | 0.834 | 0.872 | +0.037 (+0.011 to +0.063) |
+| actor, exact | 0.502 | 0.542 | +0.039 (+0.013 to +0.067) |
+| mean of the three | 0.709 | 0.746 | +0.037 (+0.023 to +0.051) |
+| mean, graphic visible | 0.751 | 0.784 | +0.033 (+0.020 to +0.046) |
+
+| General skills | base 9B | `9b-late15-rare-replay` |
+|---|---|---|
+| MMLU-Pro | 0.520 | 0.522 |
+| MMStar | 0.672 | 0.690 |
+| IFEval strict | 0.839 | 0.837 |
+| IFEval loose | 0.882 | 0.876 |
+
+1. The covered mean is 0.746 against 0.709 and the interval is above zero: pass.
+2. Event, result and actor are each above the replay 9B's: pass.
+3. The largest drop on the guard is 0.6 points, on IFEval loose: pass.
+
+What the repeats did, graphic covered. "Found" is of the clips that hold the action; "given" is how often the model
+names it over the 1,179 event questions, or says "made" over the 700 result questions.
+
+| | in dev | replay 9B found | replay 9B given | new found | new given |
+|---|---|---|---|---|---|
+| block | 35 | 0 | 1 | 15 | 127 |
+| steal | 74 | 29 | 63 | 37 | 63 |
+| turnover | 127 | 46 | 86 | 72 | 115 |
+| foul | 180 | 155 | 192 | 121 | 145 |
+| made shot | 364 | 218 | 228 | 291 | 319 |
+
+- Blocks are found now, 15 of 35, at the price of 112 false ones: the model names a block 127 times where 35 clips
+  hold one. Balanced accuracy still rewards the trade, 0.665 against 0.500 on that action.
+- Fouls fell from 155 found to 121. No foul row was repeated, so their share of the training rows shrank.
+- Makes found rose from 218 to 291 of 364, while accuracy on misses fell from 0.970 to 0.917.
+- With the graphic visible the new adapter finds 11 blocks, 43 steals, 82 turnovers and 336 makes.
+
+Cost so far: training 356 minutes, $29.75; dev and guard $1.83. The balance was $18.56 before the held-out jobs, which
+run as two jobs with a 30-minute limit each, $5.00 at most, 10 minutes more than the 50 planned and inside the $40 cap.
+
 ## Running it: one set of steps, any host
 
 `hoops/job.py` holds the steps (`build`, `resume-check`, `train`, `score`), each one command in a container. They keep what
