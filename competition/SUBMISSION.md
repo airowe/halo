@@ -61,9 +61,9 @@ model; `--adapter` with the adapter's folder or Hub repository scores the submis
 python3 -m hoops.judge --model Qwen/Qwen3.5-9B
 ```
 
-The adapter is `airowe/qwen3.5-9b-bard-lora` and the rows are `airowe/bard-clip-questions`, both on Hugging Face and both
-still private. The dataset names BARD clips and frame indices and holds no frames; its test split is the eval data.
-`run.command` in the manifest is still empty: no reproduce command can name the adapter until it is public.
+The adapter is `airowe/qwen3.5-9b-bard-lora` and the rows are `airowe/bard-clip-questions`, both public on Hugging Face
+and both downloadable without a token. The dataset names BARD clips and frame indices and holds no frames; its test
+split is the eval data. `run.command` in the manifest is still empty.
 
 ## What it builds on
 
