@@ -7,17 +7,25 @@ Team lead: @airowe
 
 Track: `ft-hf`, post-training Qwen3.5-9B with Halo, for the White Circle Halo Competition.
 
-I fine-tuned Qwen3.5-9B to look at 15 frames of a basketball clip and answer three questions: what happened, whether the
-shot went in, and which player did it. The training labels come from BARD, a public dataset of NBA broadcast clips.
+The goal is stats that a scorebook does not record: whether a shot came off the catch or the dribble, how closely it was
+guarded, where the players moved. No public dataset labels those at scale. BARD, a public dataset of NBA broadcast clips,
+labels what a scorebook does record. So I fine-tuned Qwen3.5-9B on BARD to look at 15 frames of a clip and answer three
+questions (what happened, whether the shot went in, and which player did it), then tested whether that training also
+taught it to see what the scorebook leaves out.
 
 **Result:** on 9 held-out games, training raised the mean score over the three questions from 0.533 to 0.726 with the
 broadcast's score graphic covered (three scoring seeds), and from 0.557 to 0.769 with it visible (one seed).
 
-Two findings may help anyone training on sports video:
+Three findings may help anyone training on sports video:
 
+- **Training on scorebook questions taught a stat the scorebook never records.** On 198 hand-labelled held-out shots,
+  the final 9B tells catch-and-shoot from off-the-dribble 69% of the time, with a balanced accuracy of 0.686 against
+  0.535 for the base (+15.1 points, 95% interval 8.2 to 22.1). It was never asked that question in training. The base
+  answers "catch" on 181 of 198 shots; the trained model answers "catch" on 85, close to the true 86. How closely the
+  shot was guarded did not transfer as well (see [What does not work](#what-does-not-work)).
 - **The score graphic is a strong signal.** On the dev games the final 9B finds 92% of made shots with the score graphic
   visible and 80% with it covered. A viewer uses the graphic too, so I report both. The covered score shows how much the
-  model gets from the picture alone, which is what matters for anything the scoreboard never records.
+  model gets from the picture alone, which is what matters for anything the scorebook never records.
 - **Where the frames go, and which rows repeat, matters.** Moving from 8 evenly spaced frames to 12 packed around the likely
   shot raised the 4B's mean score by 2.6 points, mostly on naming the player. Moving the 9B to 15 frames and showing rare
   plays more often found 33 of 74 blocks where the 12-frame model found 1, at the cost of many false blocks.
@@ -176,24 +184,33 @@ MMLU-Pro is back level with the base.
 
 ### Two questions it never trained on
 
-These were scored on the 12-frame 9B and not re-run for the final model.
+These are the stats the project is after, and BARD has no labels for them, so no model here was trained on them.
 
 I hand-labelled 200 shots from the held-out games: catch-and-shoot or off the dribble, and contested or open. Two clips had no
-shot, which leaves 198. I fixed the wording and frames before scoring, and scored each model once with the graphic covered.
-Balanced accuracy averages the two answers' accuracies, so always giving the same answer scores 0.5.
+shot, which leaves 198 (86 catch, 112 dribble; 158 contested, 40 open). I fixed the wording and frames before scoring, and
+scored each model once with the graphic covered. Each model saw the frames it was trained with (the base twice, at 12 and
+15). Balanced accuracy averages the two answers' accuracies, so always giving the same answer scores 0.5.
 
-| 198 shots | Accuracy | Balanced accuracy | Always giving the commoner answer (accuracy) |
-|---|---|---|---|
-| Catch or dribble, base 9B | 0.535 | 0.570 | 0.566 |
-| Catch or dribble, 12-frame 9B | 0.687 | 0.683 | 0.566 |
-| Contested or open, base 9B | 0.788 | 0.494 | 0.798 |
-| Contested or open, 12-frame 9B | 0.687 | 0.617 | 0.798 |
+| 198 shots | Accuracy | Balanced accuracy | Right, by answer | Always giving the commoner answer (accuracy) |
+|---|---|---|---|---|
+| Catch or dribble, base 9B, 12 frames | 0.535 | 0.570 | catch 72/86, dribble 34/112 | 0.566 |
+| Catch or dribble, base 9B, 15 frames | 0.480 | 0.535 | catch 82/86, dribble 13/112 | 0.566 |
+| Catch or dribble, 12-frame 9B | 0.687 | 0.683 | catch 56/86, dribble 80/112 | 0.566 |
+| Catch or dribble, final 9B | 0.692 | 0.686 | catch 55/86, dribble 82/112 | 0.566 |
+| Contested or open, base 9B, 12 frames | 0.788 | 0.494 | contested 156/158, open 0/40 | 0.798 |
+| Contested or open, base 9B, 15 frames | 0.793 | 0.497 | contested 157/158, open 0/40 | 0.798 |
+| Contested or open, 12-frame 9B | 0.687 | 0.617 | contested 116/158, open 20/40 | 0.798 |
+| Contested or open, final 9B | 0.601 | 0.629 | contested 92/158, open 27/40 | 0.798 |
 
-Catch or dribble improved by 15.2 points of accuracy (95% interval 6.6 to 24.2), with no training on it.
+Paired by clip, 2,000 resamples, 95% intervals:
 
-Contested or open is mixed. The base calls 196 of 198 shots contested and finds none of the 40 open ones. The 12-frame 9B finds 20
-of the 40, but gets 40 more contested shots wrong. Balanced accuracy rises 12.3 points (3.9 to 21.2) and plain accuracy falls
-10.1 (2.5 to 17.7), to below always answering "contested".
+- **Catch or dribble transferred.** The final 9B beats the base at 15 frames by 21.2 points of accuracy (11.6 to 29.8) and
+  15.1 points of balanced accuracy (8.2 to 22.1). The base mostly answers "catch"; the trained models split their answers
+  close to the true split. The final 9B is no better than the 12-frame 9B (+0.3 balanced, −5.8 to 6.7), so the gain came
+  from the BARD training itself, not from the final run's changes.
+- **Contested or open did not, yet.** The base calls nearly every shot contested and finds none of the 40 open ones. The final
+  9B finds 27 of them but calls 66 contested shots open. Balanced accuracy rises 13.2 points over the base (4.6 to 21.2),
+  while plain accuracy falls 19.2 (10.1 to 27.8), well below always answering "contested".
 
 ## Closest prior work
 
@@ -226,7 +243,10 @@ need converting to my three questions. A comparison on the same 9 games is the o
 - **Catch or dribble, contested or open.** I wanted to train these too, but BARD has no labels for them. I hand-labelled 50
   training clips and tested open-weight models as labellers. None passed both questions. The one pass, 45 of 50 on catch or
   dribble, was matched by a rule that only used the time from first touch to release. I did not train on any of those labels.
-  Neither answer is reliable yet: on my 200 hand-labelled shots, the 12-frame 9B is right on 69% of each question.
+  On my 198 hand-labelled shots the final 9B is right on 69% of catch-or-dribble, which is a start, not a stat you could
+  publish. On contested or open it is worse than always answering "contested". Each was scored once, on 198 shots.
+- **Tracking players.** The model reads short clips and answers about one play. It does not follow players across a
+  possession or place them on the court, which most scorebook-free stats need.
 - **One training seed.** Each model was trained once. The intervals cover which clips were drawn, not how much training varies.
 - **Two changes at once.** The final run changed the frames and the repeated rows together, so I can't say how much each
   one helped.
@@ -274,7 +294,7 @@ Leave out `--run` in a `score` step to score the base model.
 
 The first 9B run took 3 h 55 min on one H200 and cost $19.65. The 12-frame run with general questions took 4 h 4 min and
 cost $20.35, plus $0.33 to generate the general answers. The final run took 5 h 5 min and cost $29.75. Its dev scoring and
-general-skills check cost $1.83, and the held-out games at three seeds $7.34.
+general-skills check cost $1.83, the held-out games at three seeds $7.34, and the 198 hand-labelled shots $0.67.
 
 ## Platforms used
 
