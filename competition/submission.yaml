@@ -34,7 +34,7 @@ partner_tracks: []
 title: "Qwen3.5-9B LoRA that reads basketball broadcast clips: event, shot result and acting player"
 
 # What you changed, where, and why it is better. Anyone can read it once you push this file to your public fork.
-description: "One LoRA epoch (r 32) on Qwen3.5-9B with Halo SFT, on three questions built from the public BARD labels (which actions happen, whether the shot went in, who acted), 12 frames a clip placed late in the clip. The base model's own answers to 2,293 general text questions are mixed into the 24,419 clip rows so general skills hold. Code in hoops/, recipe in examples/sft/qwen3_5/qwen3.5-bard-lora.yaml."
+description: "One LoRA epoch (r 32) on Qwen3.5-9B with Halo SFT, on three questions built from the public BARD labels (which actions happen, whether the shot went in, who acted), 15 frames a clip placed late in the clip. The rows with the rarest answers (blocks, turnovers, misses with no rebound, makes) are shown more than once, 28,670 clip rows from 24,419 questions, and the base model's own answers to 2,293 general text questions are mixed in so general skills hold. Code in hoops/, recipe in examples/sft/qwen3_5/qwen3.5-bard-lora.yaml."
 
 # The commit of whitecircle/halo's competition branch that your work starts from: 40 lowercase hex
 # characters. It has to be a Halo commit, not one of your own. setup.sh fills it in. Everything between it
@@ -70,20 +70,20 @@ run:
 result:
   metric: "mean of event balanced accuracy, shot-result accuracy over three strata and actor exact match"        # what you measured, for example "tokens per second per GPU" or "task success"
   unit: "fraction correct, 0 to 1"
-  baseline: 0.5318    # headline number WITHOUT your change (base commit, or the base model)
-  value: 0.7045       # the same WITH it
+  baseline: 0.5331    # headline number WITHOUT your change (base commit, or the base model)
+  value: 0.7259       # the same WITH it
   repeats: 3     # how many times you measured each side. At least 3.
   seed: 0
-  conditions: "The 9 held-out BARD games (4,730 questions on 2,203 clips), never used for training or for any choice. 12 frames a clip (late12), score graphic covered, greedy decoding, thinking off, answer format forced by regex, vLLM on one H200. Each side scored at seeds 0, 1 and 2; the values are the mean of the three. The base gave identical answers at every seed; the adapter scored 0.7052, 0.7043 and 0.7041. One training seed."    # anything else that fixes the measurement: batch size, context length, sampling settings
+  conditions: "The 9 held-out BARD games (4,730 questions on 2,203 clips), never used for training or for any choice. 15 frames a clip (late15), score graphic covered, greedy decoding, thinking off, answer format forced by regex, vLLM on one H200. Each side scored at seeds 0, 1 and 2; the values are the mean of the three. The base scored 0.5330, 0.5333 and 0.5330; the adapter 0.7242, 0.7262 and 0.7273. The graphic-visible point is seed 0 only. One training seed."    # anything else that fixes the measurement: batch size, context length, sampling settings
   # Every point you measured, slowdowns included, and every point your category requires. A submission that
   # leaves one out isn't judged. For SFT step time the required points are sequence lengths 1k, 2k, 4k, 8k,
   # 16k and 32k, each at batch size 1 and at the largest batch that fits. Long-context work also needs 64k
   # and 128k.
   points:
-    - {label: "event, balanced accuracy over 8 actions, 2,194 questions", baseline: 0.6208, value: 0.8038}
-    - {label: "shot result, mean accuracy over makes and two kinds of miss, 1,227 questions", baseline: 0.6997, value: 0.8459}
-    - {label: "actor, exact match on jersey number and colour, 1,309 questions", baseline: 0.275, value: 0.464}
-    - {label: "mean of the three with the score graphic visible", baseline: 0.5595, value: 0.7502}
+    - {label: "event, balanced accuracy over 8 actions, 2,194 questions", baseline: 0.6324, value: 0.8335}
+    - {label: "shot result, mean accuracy over makes and two kinds of miss, 1,227 questions", baseline: 0.7034, value: 0.8639}
+    - {label: "actor, exact match on jersey number and colour, 1,309 questions", baseline: 0.2636, value: 0.4802}
+    - {label: "mean of the three with the score graphic visible, seed 0", baseline: 0.5568, value: 0.7691}
   # points format:   # - {label: "seq 4k, batch 1", baseline: 41200, value: 48900}
 
 # ------------------------------------------------------------------------------------------------------------
@@ -110,7 +110,7 @@ finetune:
   checkpoint: "https://huggingface.co/airowe/qwen3.5-9b-bard-lora"        # HuggingFace repo with your checkpoint or adapter. Private while you work;
                         # make it public for your final submission.
   recipe: "examples/sft/qwen3_5/qwen3.5-bard-lora.yaml"            # path of the Halo config you trained with
-  command: "python3 -m hoops.job train --model Qwen/Qwen3.5-9B --layout late12 --run 9b-late12-replay --replay"           # the training command you ran. Its seed goes in result.seed.
+  command: "python3 -m hoops.job train --model Qwen/Qwen3.5-9B --layout late15 --run 9b-late15-rare-replay --replay --repeat rare"           # the training command you ran. Its seed goes in result.seed.
   dataset: "https://huggingface.co/datasets/airowe/bard-clip-questions"           # where your FULL training dataset is, on HuggingFace
   dataset_code: "hoops/"      # path of the code that generated it
   generated_with: ["vLLM, self-hosted: Qwen/Qwen3.5-9B"]    # models that generated the data, each as "<service>: <model>"
@@ -162,8 +162,8 @@ writeup: ""         # address of your writeup on your HuggingFace Space or on Lo
                     # a "Platforms used" section.
 artifacts: []       # paths with logs, traces or profiles
 agents: [{name: "Claude Code", model: "claude-opus-5-5"}, {name: "Claude Code", model: "claude-fable-5-2"}]  # coding agents used: - {name: "Claude Code", model: "..."}
-notes: "Not final. The checkpoint and the dataset are still private. Still to come: the reproduce command and the writeup. The dataset names BARD clips and frame indices and holds no frames; its test split is the eval data. The eval command runs in the public halo:vllm-0.32.0-1.3.0 image on one GPU, the image every score here was measured in: it downloads the 9 held-out games from public BARD, cuts the frames with the image's ffmpeg and prints event, result, actor and their mean. As written it scores the base model; add --adapter with the adapter's folder or Hub repository to score the submission, and --seed N for another seed. It takes about 12 minutes on an H200, 4 of them the frame build, and needs no token. Run from a clean folder with no token, it gave 0.5318 for the base and 0.7046 for the adapter at seed 0. The training rows are BARD labels plus the base model's own answers to questions from ARC, CommonsenseQA, MedMCQA and Dolly; none of those questions repeats an MMLU-Pro, MMStar or IFEval question."           # free form: anything else the judges should know
-limitations: "It finds 1 of 74 blocks, 76 of 146 steals and 103 of 254 turnovers on the held-out games. It leans on the score graphic to tell a make from a miss: recall on made shots is 0.644 with the graphic covered and 0.895 with it visible. Actor is right about half the time. MMLU-Pro is 2 points below the base (0.500 against 0.520 on 500 questions). One training seed."     # free form: where it does not help, what it costs, what you did not test
+notes: "Not final. The checkpoint and the dataset are still private. Still to come: the reproduce command and the writeup. The dataset names BARD clips and frame indices and holds no frames; its test split is the eval data. The eval command runs in the public halo:vllm-0.32.0-1.3.0 image on one GPU, the image every score here was measured in: it downloads the 9 held-out games from public BARD, cuts the frames with the image's ffmpeg and prints event, result, actor and their mean. As written it scores the base model; add --adapter with the adapter's folder or Hub repository to score the submission, and --seed N for another seed. It takes about 12 minutes on an H200 and needs no token. Run with no token, it gave 0.5333 and 0.5330 for the base and 0.7262 and 0.7273 for the adapter at seeds 1 and 2. The adapter's repository keeps an earlier 12-frame adapter at tag replay-9b-late12 (three-seed mean 0.7045), and the dataset its rows at tag late12. The training rows are BARD labels plus the base model's own answers to questions from ARC, CommonsenseQA, MedMCQA and Dolly; none of those questions repeats an MMLU-Pro, MMStar or IFEval question."           # free form: anything else the judges should know
+limitations: "Held-out games, seed 0, graphic covered. It finds 33 of 74 blocks but names a block 214 times, so 181 are false. It finds 207 of 363 fouls, against 293 for the earlier 12-frame adapter. It calls a miss right 88% of the time against that adapter's 95%, because it says made more often (recall on makes 0.828). It finds 84 of 146 steals and 154 of 254 turnovers. Actor is right about half the time. Against the 12-frame adapter it changed two things at once, the frames and the repeated rows, so the gain cannot be split between them; on the 4B, 15 frames alone gained 1.3 points on dev, under the 2 points the layout rule asked. One training seed."     # free form: where it does not help, what it costs, what you did not test
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
 # Every value under `extra` is a quoted string.

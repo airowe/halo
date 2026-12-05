@@ -641,6 +641,27 @@ Found and given, graphic covered, over the 2,194 event questions and the 1,227 r
 The submitted adapter is unchanged: which one is submitted is Adam's choice. The whole run cost $35.00 of the $40 cap
 (training $29.75, dev and guard $1.83, held-out $3.42) and left a balance of $15.14.
 
+### Switched to this adapter (Dec 5), three scoring seeds
+
+Adam chose the new adapter on Dec 5. Seeds 1 and 2 ran through `hoops.judge`, which now cuts 15 frames, with no token in
+the job, graphic covered. The graphic-visible numbers stay at seed 0: two more visible runs would have taken the balance
+under $10.
+
+| Held-out, graphic covered, mean of seeds 0 to 2 | base 9B, `late15` | replay 9B, `late12` | `9b-late15-rare-replay` |
+|---|---|---|---|
+| event | 0.6324 | 0.8038 | 0.8335 |
+| result | 0.7034 | 0.8459 | 0.8639 |
+| actor | 0.2636 | 0.464 | 0.4802 |
+| mean | 0.5331 | 0.7045 | 0.7259 |
+| mean at each seed | 0.5330, 0.5333, 0.5330 | 0.7052, 0.7043, 0.7041 | 0.7242, 0.7262, 0.7273 |
+
+- Model repository `airowe/qwen3.5-9b-bard-lora`: the new adapter at `4dff35c1`, `adapter_model.safetensors` sha256
+  `543b8879cffba597...`. The replay 9B stays at tag `replay-9b-late12` (`6fe7b708`).
+- Dataset repository `airowe/bard-clip-questions`: the `late15` rows with the training repeats at `d8fb72de`, 28,670
+  train rows. The `late12` rows stay at tag `late12` (`2ed54208`). Both repositories are still private.
+- The scoring job took 46 minutes, $3.92. The whole run, scoring included, cost $38.92 of the $40 cap and left a
+  balance of $11.23.
+
 ## Running it: one set of steps, any host
 
 `hoops/job.py` holds the steps (`build`, `resume-check`, `train`, `score`), each one command in a container. They keep what
