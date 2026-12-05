@@ -596,6 +596,51 @@ names it over the 1,179 event questions, or says "made" over the 700 result ques
 Cost so far: training 356 minutes, $29.75; dev and guard $1.83. The balance was $18.56 before the held-out jobs, which
 run as two jobs with a 30-minute limit each, $5.00 at most, 10 minutes more than the 50 planned and inside the $40 cap.
 
+### Held-out result (Dec 5): ahead of the replay 9B on the mean, by less than on dev
+
+Read after the rule passed. Seed 0 on each side, the 9 held-out games, 4,730 questions on 2,203 clips. The base and the
+new adapter saw `late15` frames; the replay 9B's numbers are its stored `late12` answers at seed 0. Intervals are 95%,
+paired by clip, 2,000 resamples.
+
+| Graphic covered | base 9B | replay 9B | `9b-late15-rare-replay` | gain over replay 9B |
+|---|---|---|---|---|
+| event, balanced accuracy | 0.632 | 0.803 | 0.834 | +0.031 (+0.019 to +0.042) |
+| result, stratified accuracy | 0.703 | 0.848 | 0.863 | +0.014 (-0.011 to +0.038) |
+| actor, exact | 0.264 | 0.464 | 0.476 | +0.012 (-0.009 to +0.032) |
+| mean of the three | 0.533 | 0.705 | 0.724 | +0.019 (+0.007 to +0.030) |
+| mean, graphic visible | 0.557 | 0.750 | 0.769 | +0.019 (+0.009 to +0.029) |
+
+Over the base with the same 15 frames the gain on the covered mean is +0.191 (+0.177 to +0.207), and +0.212 (+0.200 to
++0.225) with the graphic visible. The base scores 0.533 with 15 frames and 0.532 with 12 (mean of three seeds), so the extra
+frames alone change nothing.
+
+The gain over the replay 9B is half the dev gain of +0.037. Event is clearly ahead. Result and actor are ahead with
+intervals that include zero, and with the graphic visible actor is level at 0.493.
+
+Found and given, graphic covered, over the 2,194 event questions and the 1,227 result questions:
+
+| | in held-out | base found | base given | replay 9B found | replay 9B given | new found | new given |
+|---|---|---|---|---|---|---|---|
+| 2-point shot | 777 | 255 | 367 | 632 | 790 | 691 | 878 |
+| 3-point shot | 619 | 579 | 1,409 | 556 | 636 | 557 | 613 |
+| free throw | 408 | 312 | 400 | 401 | 408 | 406 | 412 |
+| rebound | 671 | 175 | 436 | 538 | 728 | 532 | 680 |
+| foul | 363 | 109 | 159 | 293 | 378 | 207 | 255 |
+| turnover | 254 | 6 | 15 | 103 | 155 | 154 | 223 |
+| steal | 146 | 72 | 218 | 76 | 123 | 84 | 115 |
+| block | 74 | 38 | 1,254 | 1 | 1 | 33 | 214 |
+| made shot | 618 | 134 | 156 | 399 | 428 | 512 | 583 |
+
+- Blocks found rose from 1 to 33 of 74, with 181 false ones. Turnovers found rose from 103 to 154 of 254, steals from
+  76 to 84 of 146.
+- Fouls found fell from 293 to 207 of 363, the same price as on dev.
+- Makes found rose from 399 to 512 of 618, recall 0.646 to 0.828, while accuracy on misses fell from 0.952 to 0.883.
+- With the graphic visible the new adapter finds 27 blocks (given 103), 97 steals, 174 turnovers, 302 fouls and 568
+  makes.
+
+The submitted adapter is unchanged: which one is submitted is Adam's choice. The whole run cost $35.00 of the $40 cap
+(training $29.75, dev and guard $1.83, held-out $3.42) and left a balance of $15.14.
+
 ## Running it: one set of steps, any host
 
 `hoops/job.py` holds the steps (`build`, `resume-check`, `train`, `score`), each one command in a container. They keep what
