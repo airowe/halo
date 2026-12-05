@@ -38,6 +38,7 @@ from hoops.checkpoints import (
 )
 from hoops.layouts import LAYOUTS
 from hoops.recipe import RECIPE, recipe_on
+from hoops.repeats import MIXES, repeated, shares
 from hoops.replay_items import mixed
 from hoops.rows import require_training_rows
 
@@ -180,10 +181,11 @@ def _replay_rows(model: str) -> Path:
 
 
 def _prepare(
-    model: str, layout: str, name: str, limit: int | None = None, replay: bool = False
+    model: str, layout: str, name: str, limit: int | None = None, replay: bool = False, repeat: str | None = None
 ) -> tuple[Path, dict[str, str]]:
     """Unpack the training rows, check them, write the run's recipe and decode the frames into Halo's row cache.
-    ``replay`` mixes in the answers the ``replay`` step stored for this model."""
+    ``repeat`` names the ``MIXES`` entry whose rows appear more than once; ``replay`` mixes in the answers the
+    ``replay`` step stored for this model."""
     env = _halo_env()
     Path(env["TMPDIR"]).mkdir(parents=True, exist_ok=True)
     _require_own_halo(env)
@@ -193,9 +195,12 @@ def _prepare(
     require_training_rows(json.loads(line) for line in lines)
     if limit:
         lines = lines[:limit]
+    if repeat:
+        lines = repeated(lines, MIXES[repeat])
+        logger.info("REPEATED %s %d rows %s", repeat, len(lines), shares(lines))
     if replay:
         lines = mixed(lines, _replay_rows(model).read_text().splitlines())
-    if limit or replay:
+    if limit or replay or repeat:
         rows = rows.with_name(f"{name}.jsonl")
         rows.write_text("\n".join(lines) + "\n")
     recipe = WORK / "recipes" / f"{name}.yaml"
@@ -214,9 +219,9 @@ def halo_command(model: str, recipe: Path, output: Path, **fields: object) -> li
     ]  # fmt: skip
 
 
-def train(model: str, layout: str, run: str, replay: bool = False) -> None:
+def train(model: str, layout: str, run: str, replay: bool = False, repeat: str | None = None) -> None:
     """One epoch. Run the same command again after a stop: it goes on from the last checkpoint in the store."""
-    recipe, env = _prepare(model, layout, run, replay=replay)
+    recipe, env = _prepare(model, layout, run, replay=replay, repeat=repeat)
     output, store = WORK / "checkpoints" / run, STORE / "checkpoints" / run
     logger.info("starting from %s", restore_newest(store, output) or "the base model")
     with Publisher(output, store):
@@ -313,6 +318,7 @@ def parser() -> argparse.ArgumentParser:
     step.add_argument("--layout", choices=list(LAYOUTS), required=True)
     step.add_argument("--run", required=True)
     step.add_argument("--replay", action="store_true", help="mix in the model's stored replay answers")
+    step.add_argument("--repeat", choices=list(MIXES), help="show the rows of this mix more than once")
     step = steps.add_parser("score")
     step.add_argument("--model", required=True)
     step.add_argument("--layout", choices=list(LAYOUTS), required=True)

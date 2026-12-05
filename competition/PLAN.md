@@ -92,6 +92,7 @@ the final report, and never for tuning or for admitting teacher labels.
 | `hoops/tasks.py` | each task's prompt, label rule and parser |
 | `hoops/gold_rows.py` | the two hand-labelled questions, for the final report; its output stays outside this repository |
 | `hoops/rows.py`, `hoops/build_rows.py` | Halo rows (frame paths) and public references (clip + frame indices) |
+| `hoops/repeats.py` | which training rows a run shows more than once, chosen by label |
 | `hoops/scoring.py`, `hoops/eval.py` | per task: exact match, per-class and balanced accuracy, unparsed rate, the rebound rule; vLLM, greedy, thinking off |
 | `hoops/score_mask.py`, `hoops/choose_layout.py` | covering the score graphic; the layout rule |
 | `hoops/job.py`, `hoops/launch.py` | the steps of a run, and the command that starts one on Hugging Face Jobs or a Docker host |
@@ -465,6 +466,90 @@ Both are private until Adam makes them public, which the final submission needs.
   because the replay rows hold ARC and Dolly questions, which are share-alike.
 - `hoops.judge --adapter airowe/qwen3.5-9b-bard-lora` downloads the repository with a signed-in token. Without a token it
   is untested until the repository is public.
+
+## One more 9B: 15 frames and repeated rare rows (Dec 4), fixed before the run
+
+Adam approved one more 9B epoch (Dec 4): 15 frames a row instead of 12, with the rows the replay 9B answers worst shown
+more than once. The run is `9b-late15-rare-replay`. The submitted adapter, its two Hub repositories and
+`submission.yaml` stay as they are whatever it scores.
+
+**What trains.** The `late15` rows of the 46 train games, repeated by `hoops/repeats.py` (mix `rare`), with the same
+2,293 replay answers spread through them. Settings and seed are those of the replay 9B. A row is repeated for its own
+question and BARD label and for nothing else: no model's answer, no dev or held-out game.
+
+| Rows repeated | Rows | Times shown | Rows added |
+|---|---|---|---|
+| event rows that list a block | 401 | 3 | 802 |
+| other event rows that list a turnover (every steal clip lists one) | 1,170 | 2 | 1,170 |
+| result rows, missed with no rebound | 598 | 2 | 598 |
+| result rows, made | 3,363 | 1.5: every second one twice | 1,681 |
+| every other row | 18,887 | 1 | 0 |
+
+That is 28,670 clip rows from 24,419, and 30,963 rows with the replay answers: 1,936 steps of 16 rows, against 1,670.
+
+| Share of | Label | Before | After |
+|---|---|---|---|
+| event rows | block | 401 of 11,263, 0.036 | 1,203 of 13,235, 0.091 |
+| | steal | 709, 0.063 | 1,427, 0.108 |
+| | turnover | 1,185, 0.105 | 2,385, 0.180 |
+| | 2-point shot | 4,229, 0.375 | 5,214, 0.394 |
+| | 3-point shot | 3,391, 0.301 | 3,628, 0.274 |
+| | free throw | 1,949, 0.173 | 1,952, 0.147 |
+| | rebound | 3,654, 0.324 | 4,316, 0.326 |
+| | foul | 1,738, 0.154 | 2,037, 0.154 |
+| result rows | made | 3,363 of 6,661, 0.505 | 5,044 of 8,940, 0.564 |
+| | missed, no rebound | 598, 0.090 | 1,196, 0.134 |
+| | missed, rebound | 2,700, 0.405 | 2,700, 0.302 |
+| clip rows | event | 0.461 | 0.462 |
+| | result | 0.273 | 0.312 |
+| | actor | 6,495, 0.266 | 6,495, 0.227 |
+| all rows | replay | 2,293 of 26,712, 0.086 | 2,293 of 30,963, 0.074 |
+
+- **Why by row and not by clip.** A block clip's result row is always a miss, and a made shot's event row is almost
+  always one common letter. Repeating whole clips would push "missed" and the common letters along with the rare ones.
+- **Risk: a "made" habit.** Made shots go from 0.505 to 0.564 of the result answers. The model could answer "made" more
+  often without seeing more. Misses with no rebound are doubled beside them, the stratum the design review left open,
+  so the extra result rows are not all makes. The report gives recall on makes and on each kind of miss, and how often
+  "made" is answered.
+- **Risk: answering "block" too often.** The base did, 776 times on 1,179 dev clips. Blocks go to 0.091 of event rows,
+  3 times BARD's rate. The report gives how often each letter is given beside how often it is found.
+- **Actor rows are not repeated**, so their share of the clip rows falls from 0.266 to 0.227; the count is unchanged.
+  The replay share falls from 0.086 to 0.074. Either could cost a little on actor or on the general checks; the rule
+  below reads both.
+- **Two changes at once.** `late15` did not pass the layout rule on the 4B: it gained 0.013 on `late12`, under the 2
+  points asked. This run changes the frames and the row mix together, so it cannot say which one helped or hurt.
+- Training shuffles the rows, so a copy sits next to its original in the file only.
+
+**Cost by step.** The balance is $50.14, all of it the hackathon coupon. The cap for everything here is $40, which
+leaves $10.14. An H200 is $5.00 an hour. The replay 9B trained at 7.4 seconds a step on 12-frame rows, about 6,150
+tokens a second; a 15-frame row is 3,660 tokens against 2,900, and the estimate adds 5% for longer rows.
+
+| Step | Estimate | Cost | Timeout, the most it can bill |
+|---|---|---|---|
+| Train: unpack and decode 430,000 frames (about 40 min), then 1,936 steps (about 5 h) | 5 h 40 min | $28.30 | 6 h 30 min, $32.50 |
+| Dev games, covered and visible | 17 min | $1.45 | 25 min, $2.08 |
+| General-skills guard, base and adapter | 5 min | $0.45 | 12 min, $1.00 |
+| Held-out games, base and adapter on `late15` frames, seed 0, only if the rule passes | 45 min | $3.75 | 50 min, $4.17 |
+| Total | 6 h 47 min | $33.95 | $39.75 |
+
+- Before each job the balance is read. No job starts if its timeout could take the balance under $10.14.
+- The run saves a checkpoint every 100 steps and copies it to the bucket, so a timeout loses at most 100 steps. Going
+  on from one costs the 40 minutes of setup again, and happens only if the remainder fits the cap.
+- If the first steps run slower than 10.8 seconds each, the epoch would not fit 6 h 30 min: the job is stopped and
+  reported, not left to run out.
+
+**The rule, fixed now.** The new adapter is put to Adam as a replacement for the replay 9B only with all three of:
+
+1. its covered dev mean is above the replay 9B's 0.709, and the gain's 95% interval is above zero (paired by clip,
+   2,000 resamples; the replay 9B's answers are the stored `late12` ones);
+2. none of event, result and actor is more than 2 points below the replay 9B's, covered;
+3. MMLU-Pro, MMStar, IFEval strict and IFEval loose are each no more than 2 points below the base 9B.
+
+One run, one seed. No tuning and no rerun, pass or fail. If it fails any line the replay 9B stays and the numbers are
+reported. If it passes, the base and the new adapter are scored once on the 9 held-out games with `late15` frames, and
+both sets of numbers go to Adam, who decides which adapter is submitted. The held-out answers are not read before the
+rule's outcome is written down. Whatever the outcome, the report gives blocks, steals, turnovers and makes found, and
+how often each letter and "made" are given.
 
 ## Running it: one set of steps, any host
 

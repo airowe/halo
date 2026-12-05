@@ -86,10 +86,11 @@ def hf_code_command(code: Path, bucket: str) -> list[str]:
     return ["hf", "buckets", "sync", str(code), _bucket_code(code, bucket)]
 
 
-def hf_command(code: Path, bucket: str, step: str, step_args: list[str]) -> list[str]:
+def hf_command(code: Path, bucket: str, step: str, step_args: list[str], timeout: str | None = None) -> list[str]:
+    """``timeout`` replaces the step's own; the job is billed to it at most."""
     return [
         "hf", "jobs", "run", "--detach", "--name", f"hoops-{step}",
-        "--flavor", HF_CPU if step == "build" else HF_GPU, "--timeout", HF_TIMEOUTS[step],
+        "--flavor", HF_CPU if step == "build" else HF_GPU, "--timeout", timeout or HF_TIMEOUTS[step],
         "--secrets", "HF_TOKEN", "--env", "PYTHONDONTWRITEBYTECODE=1",
         "-v", f"{_bucket_code(code, bucket)}:{CODE}:ro", "-v", f"hf://buckets/{bucket}:{job.STORE}",
         _image(step, "H200"), "bash", "-c", _inside(step, step_args),
@@ -111,6 +112,7 @@ def main() -> None:
     hosts = parser.add_subparsers(dest="host", required=True)
     hf = hosts.add_parser("hf")
     hf.add_argument("--bucket", required=True, help="a private storage bucket, NAMESPACE/NAME")
+    hf.add_argument("--timeout", help="stop the job after this long, such as 6h30m, instead of the step's own limit")
     docker = hosts.add_parser("docker")
     docker.add_argument("--gpu", choices=list(HALO_IMAGES), required=True)
     docker.add_argument("--store", type=Path, required=True, help="a folder that outlives the machine's jobs")
@@ -123,7 +125,7 @@ def main() -> None:
     step, *step_args = args.step
     code = args.code or export_code(REPO, BUNDLES)
     if args.host == "hf":
-        commands = [hf_code_command(code, args.bucket), hf_command(code, args.bucket, step, step_args)]
+        commands = [hf_code_command(code, args.bucket), hf_command(code, args.bucket, step, step_args, args.timeout)]
     else:
         commands = [docker_command(code, args.gpu, args.store, args.work, step, step_args)]
     sys.stdout.write("".join(shlex.join(command) + "\n" for command in commands))

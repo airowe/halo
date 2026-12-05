@@ -262,3 +262,45 @@ def test_the_replay_step_stores_the_answers_under_the_models_name(tmp_path, monk
     monkeypatch.setattr(job, "_run", answer)
     job.replay("org/base-9B")
     assert (tmp_path / "store" / "replay" / "base-9B.jsonl").read_text() == "answers"
+
+
+def test_training_with_a_mix_repeats_its_rows_before_the_replay_rows_go_in(tmp_path, monkeypatch):
+    bard, store = tmp_path / "bard", tmp_path / "store"
+    path = bard / "rows" / "late15" / "train.jsonl"
+    path.parent.mkdir(parents=True)
+    block = {
+        "task": "event",
+        "split": "train",
+        "answer": "A,H",
+        "stratum": None,
+        "messages": "[]",
+        "images": ["f.jpg"],
+    }
+    plain = {**block, "answer": "A"}
+    path.write_text(json.dumps(block) + "\n" + json.dumps(plain) + "\n")
+    (store / "replay").mkdir(parents=True)
+    replayed = {"task": "replay", "messages": "[]", "images": [], "source": "arc", "id": "q1"}
+    (store / "replay" / "base-9B.jsonl").write_text(json.dumps(replayed) + "\n")
+    monkeypatch.setattr(job, "BARD", bard)
+    monkeypatch.setattr(job, "WORK", tmp_path / "work")
+    monkeypatch.setattr(job, "STORE", store)
+    monkeypatch.setattr(job, "CODE", Path(__file__).resolve().parents[2])
+    monkeypatch.setattr(job, "_require_own_halo", lambda env: None)
+    monkeypatch.setattr(job, "unpack", lambda archive, bard: None)
+    monkeypatch.setattr(job, "_run", lambda *args: None)
+
+    recipe, _ = job._prepare("org/base-9B", "late15", "run", replay=True, repeat="rare")
+    rows = bard / "rows" / "late15" / "run.jsonl"
+    assert f"- {rows}\n" in recipe.read_text()
+    tasks = [json.loads(line)["task"] for line in rows.read_text().splitlines()]
+    assert sorted(tasks) == ["event"] * 4 + ["replay"]
+    assert len(path.read_text().splitlines()) == 2
+
+
+def test_the_train_step_takes_only_a_known_mix():
+    options = job.parser().parse_args(
+        ["train", "--model", "m", "--layout", "late15", "--run", "r", "--repeat", "rare"]
+    )
+    assert options.repeat == "rare"
+    with pytest.raises(SystemExit):
+        job.parser().parse_args(["train", "--model", "m", "--layout", "late15", "--run", "r", "--repeat", "other"])

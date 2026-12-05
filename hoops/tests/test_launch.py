@@ -93,3 +93,8 @@ def test_the_replay_answers_come_from_vllm_on_a_gpu_once_it_can_read_parquet():
     assert launch.VLLM_IMAGE in command
     assert command[command.index("--flavor") + 1] == "h200"
     assert command[-1] == f"{launch.REPLAY_SETUP} && cd {launch.CODE} && python3 -m hoops.job replay --model m"
+
+
+def test_a_given_timeout_replaces_the_steps_own():
+    command = launch.hf_command(CODE, "me/hoops", "train", TRAIN, timeout="6h30m")
+    assert command[command.index("--timeout") + 1] == "6h30m"
