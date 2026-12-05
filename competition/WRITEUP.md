@@ -1,7 +1,7 @@
 # Teaching Qwen3.5-9B to read basketball broadcasts
 
 <!-- DRAFT, Dec 5. Every "[OPEN: ...]" needs a result or a decision before this is published.
-     The model and dataset repositories are still private: make both public first. -->
+     The model and dataset repositories are public since Dec 5. -->
 
 Team lead: @airowe
 
@@ -195,6 +195,20 @@ Contested or open is mixed. The base calls 196 of 198 shots contested and finds 
 of the 40, but gets 40 more contested shots wrong. Balanced accuracy rises 12.3 points (3.9 to 21.2) and plain accuracy falls
 10.1 (2.5 to 17.7), to below always answering "contested".
 
+## Closest prior work
+
+NVIDIA released a basketball model on Oct 15, 2026:
+[NVIDIA-NemotronLabs-AI-for-Media-Sports-Basketball](https://huggingface.co/nvidia/NVIDIA-NemotronLabs-AI-for-Media-Sports-Basketball),
+a fine-tune of Nemotron 3 Nano Omni (31B parameters, about 3B active). It was also trained on BARD, on 127,211 template
+questions from 51 games, which are my 46 training and 5 dev games. It was tested on the same 9 held-out games, the ones I
+took from its playbook. Its card describes its evaluation but gives no scores that I could find. It reads up to 32 frames and the broadcast audio, so the commentary
+gives it the same kind of shortcut the score graphic gives mine. Its tasks are actions, shot types, makes and jersey
+numbers; like mine, it was not trained on how a shot was created or how closely it was guarded.
+
+I have not compared the two. It runs one clip at a time outside vLLM and answers in free text, so scoring it on the 2,203
+held-out clips would take an estimated 3 to 6 hours of H200 time, more than my remaining budget, and its answers would
+need converting to my three questions. A comparison on the same 9 games is the obvious next step.
+
 ## What does not work
 
 - **Seeing the ball go in.** With the graphic covered, the final 9B misses 17% of made shots in the held-out games, down
@@ -236,8 +250,9 @@ python3 -m hoops.judge --model Qwen/Qwen3.5-9B --adapter airowe/qwen3.5-9b-bard-
 ```
 
 It uses 15 frames and covers the score graphic unless you add `--visible`. `--seed N` sets the seed. The final model's seed 1
-and 2 scores in the held-out table came from this command with no token, reading a local copy of the adapter. Reading the
-adapter straight from the Hub without a token is untested until the repository is public.
+and 2 scores in the held-out table came from this command with no token, reading a local copy of the adapter. With no token,
+downloading the adapter from the Hub gives the same file (sha256 `543b8879`); a full scoring run from the Hub copy has not
+been done.
 
 **Train it again.** The dataset names each BARD clip and the frames to cut from it. It does not include the frames. The build
 step downloads BARD and cuts them.
