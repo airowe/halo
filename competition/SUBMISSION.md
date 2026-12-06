@@ -9,9 +9,9 @@ update this file in the same commit as the manifest, and state no number here th
 - Model: Qwen/Qwen3.5-9B
 - Category (optimization tracks): <!-- data-processing | tokenization | sft-step-time | async-rl | weight-sync | other -->
 - Reference row (optimization tracks): <!-- the row ID, the same value as extra.reference_row in submission.yaml -->
-- Best-use tracks: <!-- modal, baseten, nebius, openrouter, firecrawl, lovable, white-circle, or none -->
+- Best-use tracks: none
 - Team lead: @airowe
-- Branch of the public fork that holds the final code: <!-- for example work -->
+- Branch of the public fork that holds the final code: work
 
 ## What changed and why
 
@@ -40,7 +40,7 @@ repository at tag `replay-9b-late12`.
 ## How to reproduce
 
 ```bash
-# the one command from run.command in submission.yaml
+python3 -m hoops.job train --model Qwen/Qwen3.5-9B --layout late15 --run 9b-late15-rare-replay --replay --repeat rare
 ```
 
 <!-- GPUs it needs, the GPU type you measured on, and how many minutes it takes. -->
@@ -63,11 +63,19 @@ python3 -m hoops.judge --model Qwen/Qwen3.5-9B
 
 The adapter is `airowe/qwen3.5-9b-bard-lora` and the rows are `airowe/bard-clip-questions`, both public on Hugging Face
 and both downloadable without a token. The dataset names BARD clips and frame indices and holds no frames; its test
-split is the eval data. `run.command` in the manifest is still empty.
+split is the eval data.
 
 ## What it builds on
 
 <!-- Anyone else's published work you reused, with links, or "nothing". The same entries as builds_on. -->
+
+- BARD dataset, clips and labels (CC BY 4.0): https://huggingface.co/datasets/GabrieleGiudici/BARD
+- Qwen3.5-9B, the base model: https://huggingface.co/Qwen/Qwen3.5-9B
+- Qwen3.5-4B, used to choose the frame layout: https://huggingface.co/Qwen/Qwen3.5-4B
+- NVIDIA's basketball playbook, the choice of the 9 eval games: https://github.com/NVIDIA/sports-intelligence-playbooks/blob/79423fec927e7e1f58ef55fcbea4ed6710199533/avlm/data_prep_example/basketball/generate_categorical_mcq_qa.py
+- Questions for the general-text replay rows: allenai/ai2_arc, tau/commonsense_qa, openlifescienceai/medmcqa, databricks/databricks-dolly-15k
+- General-skills check, scoring only: TIGER-Lab/MMLU-Pro, Lin-Chen/MMStar, google/IFEval
+- Halo, the training toolkit: https://github.com/whitecircle/halo
 
 ## Limits
 
